@@ -53,6 +53,18 @@ httpRoute:
         type: PathPrefix
         value: /
 
+# HTTPS for the route's hostnames. When enabled, the chart adds a listener for
+# each hostname to the shared gateway, as a ListenerSet, and a certificate for
+# each, so the gateway needs no listener or certificate of its own for this
+# app. The gateway must allow that: spec.allowedListeners on the Gateway.
+listenerSet:
+  enabled: true
+  # Empty attaches to the gateway the route names in httpRoute.parentRefs.
+  gateway: {}
+  # Empty uses the cluster issuer the gateway names in its
+  # cert-manager.io/cluster-issuer annotation.
+  issuerRef: {}
+
 persistence:
   movies:
     mountPath: /data/Movies

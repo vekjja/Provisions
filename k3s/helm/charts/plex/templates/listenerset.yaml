@@ -1,0 +1,83 @@
+{{- if and .Values.httpRoute.enabled .Values.listenerSet.enabled -}}
+{{- $root := . -}}
+{{- $fullName := include "plex.fullname" . -}}
+{{- $hostnames := .Values.httpRoute.hostnames | default list | uniq -}}
+
+{{- /* The gateway: the one the route already names, unless another is given. */ -}}
+{{- $gateway := .Values.listenerSet.gateway | default dict -}}
+{{- if not $gateway.name -}}
+{{- $gateway = first (.Values.httpRoute.parentRefs | default list) | default dict -}}
+{{- end -}}
+{{- if not $gateway.name -}}
+{{- fail "No gateway to attach to. Name one in httpRoute.parentRefs or listenerSet.gateway." -}}
+{{- end -}}
+{{- $gatewayNamespace := $gateway.namespace | default .Release.Namespace -}}
+
+{{- /* The issuer: the one the gateway names for itself, unless another is given. */ -}}
+{{- $issuer := .Values.listenerSet.issuerRef | default dict -}}
+{{- if not $issuer.name -}}
+{{- $live := lookup "gateway.networking.k8s.io/v1" "Gateway" $gatewayNamespace $gateway.name -}}
+{{- $named := dig "metadata" "annotations" "cert-manager.io/cluster-issuer" "" ($live | default dict) -}}
+{{- if $named -}}
+{{- $issuer = dict "kind" "ClusterIssuer" "name" $named -}}
+{{- else if $live -}}
+{{- fail (printf "The gateway %s/%s names no cluster issuer. Set listenerSet.issuerRef." $gatewayNamespace $gateway.name) -}}
+{{- else -}}
+{{- /* Rendered without a cluster to ask, as helm template does. */ -}}
+{{- $issuer = dict "kind" "ClusterIssuer" "name" "the-gateways-cluster-issuer" -}}
+{{- end -}}
+{{- end -}}
+
+{{- if $hostnames }}
+# HTTPS for this release's own names: one listener for each hostname its route
+# serves, each with a certificate of its own. A ListenerSet adds the listeners
+# to the shared gateway from this release, so they are installed, changed, and
+# removed with it and the gateway does not have to know this app exists. The
+# gateway has to allow it (spec.allowedListeners).
+apiVersion: gateway.networking.k8s.io/v1
+kind: ListenerSet
+metadata:
+  name: {{ $fullName }}
+  labels:
+    {{- include "plex.labels" . | nindent 4 }}
+spec:
+  parentRef:
+    group: gateway.networking.k8s.io
+    kind: Gateway
+    name: {{ $gateway.name }}
+    namespace: {{ $gatewayNamespace }}
+  listeners:
+    {{- range $hostnames }}
+    - name: {{ . | replace "*" "wildcard" | quote }}
+      hostname: {{ . | quote }}
+      port: 443
+      protocol: HTTPS
+      allowedRoutes:
+        namespaces:
+          from: Same
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: {{ printf "%s-tls-%s" $fullName (. | replace "*" "wildcard" | replace "." "-") | trunc 63 | trimSuffix "-" }}
+    {{- end }}
+{{- range $hostnames }}
+{{- $certificate := printf "%s-tls-%s" $fullName (. | replace "*" "wildcard" | replace "." "-") | trunc 63 | trimSuffix "-" }}
+---
+# One certificate for one hostname, never one for several. A browser reuses a
+# connection it already has for any other name that connection's certificate
+# covers, and a listener only knows the routes for its own hostname.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $certificate }}
+  labels:
+    {{- include "plex.labels" $root | nindent 4 }}
+spec:
+  secretName: {{ $certificate }}
+  dnsNames:
+    - {{ . | quote }}
+  issuerRef:
+    {{- toYaml $issuer | nindent 4 }}
+{{- end }}
+{{- end }}
+{{- end }}

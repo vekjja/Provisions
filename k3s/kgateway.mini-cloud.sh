@@ -32,8 +32,16 @@ helm upgrade --install kgateway oci://cr.kgateway.dev/kgateway-dev/charts/kgatew
   --version ${KGATEWAY_VERSION} \
   -f ./k3s/helm/values/kgateway.values.yaml
 
-# Create a Gateway resource and configure an HTTP listener. 
-# The following Gateway can serve HTTPRoute resources from all namespaces.
+# Create the shared Gateway.
+#
+# It names no app and no domain. It answers plain HTTP for every route, and it
+# lets each app bring its own HTTPS: an app adds a ListenerSet in its own
+# namespace, from its own Helm chart, with a listener and a certificate for
+# each of its hostnames. Adding, changing, or removing an app never touches
+# this file.
+#
+# The annotation says which cluster issuer signs certificates here. Apps read
+# it from the Gateway, so they do not have to know what it is called.
 kubectl apply -f- <<EOF
 kind: Gateway
 apiVersion: gateway.networking.k8s.io/v1
@@ -44,47 +52,16 @@ metadata:
     cert-manager.io/cluster-issuer: "cloudflare-letsencrypt-production"
 spec:
   gatewayClassName: kgateway
-  # Let an app add listeners of its own with a ListenerSet in its namespace,
-  # from its own Helm chart, instead of editing this Gateway. livingroom.cloud
-  # adds livingroom.cloud, cloud.livingroom.cloud and *.cloud.livingroom.cloud
-  # that way, with its own certificate.
+  # Apps in any namespace may attach listeners of their own.
   allowedListeners:
     namespaces:
       from: All
   listeners:
-    # 1. Clear HTTP Listener
+    # Plain HTTP, for every hostname. HTTPS listeners come from the apps.
     - name: http-all
       protocol: HTTP
       port: 80
       allowedRoutes:
         namespaces:
           from: All
-
-    # Shared HTTPS listener for apps that have no listener of their own
-    # (plex.livingroom.cloud, graf.livingroom.cloud). cert-manager issues its
-    # certificate from the hostname, so it has to be set.
-    - name: livingroom-cloud-wildcard
-      protocol: HTTPS
-      port: 443
-      hostname: "*.livingroom.cloud"
-      allowedRoutes:
-        namespaces:
-          from: All
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - name: auto-livingroom-cloud-tls
-
-    # Dedicated HTTPS Listener for torch.cloud
-    - name: torch-cloud-https
-      protocol: HTTPS
-      port: 443
-      hostname: "torch.cloud"
-      allowedRoutes:
-        namespaces:
-          from: All
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - name: auto-torch-cloud-tls
 EOF
