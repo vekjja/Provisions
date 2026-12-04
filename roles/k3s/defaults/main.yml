@@ -3,7 +3,12 @@
 # Node-level tuning for Kubernetes log tailers (e.g., Grafana Alloy / Promtail) and watchers.
 # These errors often show up as:
 #   "failed to create fsnotify watcher: too many open files"
-k3s_tuning:
+#
+# Override per host with `k3s_tuning:` and only the keys you want to change. Ansible replaces
+# dicts instead of merging them, so the role merges k3s_tuning onto these defaults itself.
+k3s_tuning: {}
+
+k3s_tuning_defaults:
   enabled: true
 
   # Per-process open file descriptor limit for k3s/k3s-agent services (propagates to container runtime processes).

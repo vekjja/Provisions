@@ -44,6 +44,13 @@ metadata:
     cert-manager.io/cluster-issuer: "cloudflare-letsencrypt-production"
 spec:
   gatewayClassName: kgateway
+  # Let an app add listeners of its own with a ListenerSet in its namespace,
+  # from its own Helm chart, instead of editing this Gateway. livingroom.cloud
+  # adds livingroom.cloud, cloud.livingroom.cloud and *.cloud.livingroom.cloud
+  # that way, with its own certificate.
+  allowedListeners:
+    namespaces:
+      from: All
   listeners:
     # 1. Clear HTTP Listener
     - name: http-all
@@ -53,10 +60,13 @@ spec:
         namespaces:
           from: All
 
-    # Wildcard listener for livingroom.cloud
+    # Shared HTTPS listener for apps that have no listener of their own
+    # (plex.livingroom.cloud, graf.livingroom.cloud). cert-manager issues its
+    # certificate from the hostname, so it has to be set.
     - name: livingroom-cloud-wildcard
       protocol: HTTPS
       port: 443
+      hostname: "*.livingroom.cloud"
       allowedRoutes:
         namespaces:
           from: All
