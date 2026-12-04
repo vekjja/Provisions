@@ -1,3 +1,7 @@
+- name: Merge per-host k3s_tuning overrides onto the role defaults
+  ansible.builtin.set_fact:
+    k3s_tuning: "{{ k3s_tuning_defaults | combine(k3s_tuning | default({})) }}"
+
 - name: System tuning for Kubernetes log watchers (inotify / nofile)
   ansible.builtin.include_tasks: tuning.yml
   when: k3s_tuning.enabled | default(true)
