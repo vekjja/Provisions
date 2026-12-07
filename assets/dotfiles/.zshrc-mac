@@ -246,3 +246,430 @@ clean-mac() {
     return 1
   fi
 }
+
+# Check an SD card's real capacity and speed
+# Usage:
+#   sd-test               # quick test: fake capacity and speed, puts the card's data back
+#   sd-test --full        # quick test, then fill the free space with f3 and read it all back
+#   sd-test disk4         # choose a card when more than one is connected
+_sd_test_info() {
+  diskutil info -plist "$1" 2>/dev/null | plutil -extract "$2" raw -o - - 2>/dev/null
+}
+
+sd-test() {
+  emulate -L zsh
+  local full=0 disk=""
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -f|--full) full=1; shift ;;
+      -h|--help)
+        echo "Check an SD card's real capacity and speed."
+        echo "Usage: sd-test [--full] [diskN]"
+        echo "  (default)     Quick test. Puts the card's existing data back afterwards."
+        echo "  -f, --full    Also fill the free space with f3 and read it all back (slow, most thorough)."
+        return 0
+        ;;
+      -*) echo "Unknown option: $1 (try --help)" >&2; return 2 ;;
+      *) disk="${${1#/dev/}#r}"; shift ;;
+    esac
+  done
+
+  if (( full )) && ! whence -p f3write f3read >/dev/null; then
+    echo "❌ --full needs f3: brew install f3" >&2
+    return 1
+  fi
+
+  # Only ever offer removable media, never internal or fixed external drives
+  local id
+  local -a cards
+  for id in $(diskutil list physical | awk '/^\/dev\/disk/ { sub("/dev/", "", $1); print $1 }'); do
+    if [[ "$(_sd_test_info $id RemovableMedia)" == true || "$(_sd_test_info $id BusProtocol)" == "Secure Digital" ]]; then
+      cards+=("$id")
+    fi
+  done
+
+  if [[ -n "$disk" ]]; then
+    if (( ! ${cards[(Ie)$disk]} )); then
+      echo "🚫 $disk is not a removable card. Cards found: ${cards:-none}" >&2
+      return 1
+    fi
+  elif (( ${#cards} == 0 )); then
+    echo "❌ No SD card found. Insert one and try again." >&2
+    return 1
+  elif (( ${#cards} > 1 )); then
+    echo "❗ More than one card found. Choose one, for example: sd-test ${cards[1]}" >&2
+    for id in $cards; do
+      printf '  %s  %6.1f GB  %s\n' $id $(( $(_sd_test_info $id TotalSize) / 1e9 )) "$(_sd_test_info $id MediaName)" >&2
+    done
+    return 1
+  else
+    disk="${cards[1]}"
+  fi
+
+  local size="$(_sd_test_info $disk TotalSize)"
+  if [[ "$size" != <1-> ]]; then
+    echo "❌ Could not read the size of $disk" >&2
+    return 1
+  fi
+  if [[ "$(_sd_test_info $disk WritableMedia)" == false ]]; then
+    echo "🔒 $disk is write-protected. Slide the lock switch on the card or adapter and try again." >&2
+    return 1
+  fi
+
+  printf '💾 Card: %s, %s, reports %.1f GB\n' $disk "$(_sd_test_info $disk MediaName)" $(( size / 1e9 ))
+  diskutil list $disk | sed -n '2,$p'
+  echo "❗ The test overwrites parts of this card, then puts the original data back."
+  echo "   Back up anything important first, and don't remove the card during the test."
+  if ! read -q "?Test $disk? [y/N] "; then
+    echo "\n🛑 Cancelled. Nothing was written."
+    return 1
+  fi
+  echo
+
+  local result=1
+  diskutil unmountDisk $disk >/dev/null || { echo "❌ Could not unmount $disk. Close anything using it." >&2; return 1 }
+  {
+    sudo /usr/bin/python3 -I - "/dev/r$disk" "$size" <<'PY'
+import errno, fcntl, os, random, signal, struct, sys, time
+
+DEV, SIZE = sys.argv[1], int(sys.argv[2])
+MIB, BLK, CHUNK = 1 << 20, 4096, 4 << 20
+SIZE -= SIZE % BLK
+NONCE = os.urandom(16)
+PAD = os.urandom(CHUNK)
+now = time.monotonic
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+if SIZE < 64 * MIB:
+    sys.exit("Card is too small to test")
+
+# Two solid areas (start and end of the card) plus single blocks spread in between.
+# Every 4K block is stamped with its own address, so a block that turns up at the
+# wrong address shows the card is reusing the same memory for several addresses.
+HEAD = CHUNK
+while HEAD < 64 * MIB and HEAD * 2 <= SIZE // 8:
+    HEAD *= 2
+TAIL = min(256 * MIB, SIZE // 8 // CHUNK * CHUNK)
+TAIL_OFF = (SIZE - TAIL) // CHUNK * CHUNK
+STEP = HEAD
+while STEP * 512 < SIZE:
+    STEP *= 2
+head = list(range(0, HEAD, CHUNK))
+tail = list(range(TAIL_OFF, TAIL_OFF + TAIL, CHUNK))
+spots = list(range(HEAD, TAIL_OFF, STEP))
+if TAIL_OFF + TAIL <= SIZE - BLK:
+    spots.append(SIZE - BLK)
+
+saved, dirty, bad = {}, set(), {}   # bad: address -> address of the data found there, or None
+
+
+def stamped(off, n):
+    buf = bytearray(PAD[off % CHUNK:off % CHUNK + n])
+    for i in range(0, n, BLK):
+        buf[i:i + 24] = NONCE + struct.pack("<Q", off + i)
+    return bytes(buf)
+
+
+def owner(block):
+    return struct.unpack("<Q", block[16:24])[0] if block[:16] == NONCE else None
+
+
+def rd(off, n):
+    buf = os.pread(fd, n, off)
+    if len(buf) != n:
+        raise OSError(errno.EIO, "short read")
+    return buf
+
+
+def wr(off, buf):
+    if os.pwrite(fd, buf, off) != len(buf):
+        raise OSError(errno.EIO, "short write")
+
+
+def flush():
+    try:
+        fcntl.ioctl(fd, 0x20006416)   # DKIOCSYNCHRONIZECACHE
+    except OSError:
+        pass
+
+
+def save(off, n):
+    try:
+        saved[off] = rd(off, n)
+    except OSError:
+        bad[off] = None
+
+
+def put(off, n):
+    """Write stamped data and return the seconds taken. Skips areas that could not be saved."""
+    if off not in saved:
+        return 0
+    buf = stamped(off, n)
+    dirty.add(off)
+    t = now()
+    try:
+        wr(off, buf)
+    except OSError:
+        bad[off] = None
+    return now() - t
+
+
+def check(off, n):
+    """Read back stamped data, record wrong blocks, and return the seconds taken."""
+    if off not in dirty:
+        return 0
+    want, t = stamped(off, n), now()
+    try:
+        got = rd(off, n)
+    except OSError:
+        bad[off] = None
+        return now() - t
+    t = now() - t
+    if got != want:
+        for i in range(0, n, BLK):
+            if got[i:i + BLK] != want[i:i + BLK]:
+                bad[off + i] = owner(got[i:i + BLK])
+    return t
+
+
+def iops(op, chunks, secs=3):
+    n, start = 0, now()
+    while chunks and now() - start < secs:
+        off = random.choice(chunks) + random.randrange(CHUNK // BLK) * BLK
+        try:
+            op(off)
+        except OSError:
+            return 0
+        n += 1
+    return n / (now() - start)
+
+
+def step(text):
+    try:
+        print("  " + text + "...", flush=True)
+    except OSError:
+        pass   # terminal was closed; the data still has to be put back
+
+
+def restore():
+    """Put everything back, highest address first so real low addresses win on a fake card."""
+    for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(s, signal.SIG_IGN)
+    if not dirty:
+        return True
+    step("🔄 Putting the original data back")
+    for off in sorted(dirty, reverse=True):
+        try:
+            wr(off, saved[off])
+        except OSError:
+            pass
+    flush()
+    ok = True
+    for off in dirty:
+        try:
+            ok = rd(off, len(saved[off])) == saved[off] and ok
+        except OSError:
+            ok = False
+    return ok
+
+
+def test():
+    global fd
+    step("📥 Saving the areas the test will overwrite")
+    for off in head:
+        save(off, CHUNK)
+    for off in spots:
+        save(off, BLK)
+    start = now()
+    for off in tail:
+        if off - TAIL_OFF >= 64 * MIB and now() - start > 10:
+            break
+        save(off, CHUNK)
+
+    step("📝 Writing")
+    for off in reversed(spots):
+        put(off, BLK)
+    flush()
+    secs, used = 0, []
+    for off in tail:
+        if off not in saved or (len(used) * CHUNK >= 64 * MIB and secs > 10):
+            continue
+        secs += put(off, CHUNK)
+        used.append(off)
+    t = now()
+    flush()
+    secs += now() - t
+    speed = {"write": len(used) * CHUNK / secs / 1e6 if secs else 0}
+    speed["wiops"] = iops(lambda off: wr(off, stamped(off, BLK)), used)
+    for off in head:
+        put(off, CHUNK)
+    flush()
+
+    step("🔍 Reading back")
+    os.close(fd)
+    fd = os.open(DEV, os.O_RDWR)
+    secs = sum([check(off, CHUNK) for off in used])
+    speed["read"] = len(used) * CHUNK / secs / 1e6 if secs else 0
+    speed["riops"] = iops(lambda off: rd(off, BLK), used)
+    for off in head:
+        check(off, CHUNK)
+    for off in spots:
+        check(off, BLK)
+    # Data from the solid areas turning up anywhere else also means reused memory
+    for off in range(HEAD, SIZE, HEAD):
+        if off in dirty or off in bad:
+            continue
+        try:
+            found = owner(rd(off, BLK))
+        except OSError:
+            bad[off] = None
+            continue
+        if found is not None and found != off:
+            bad[off] = found
+    if bad:
+        step("⚡ Measuring speed at the start of the card")
+        speed = rate([off for off in head if off in dirty and not any(off <= b < off + CHUNK for b in bad)])
+    return speed
+
+
+def rate(chunks):
+    """Speed of areas known to be real. The end of a fake card is not, so its speed means nothing."""
+    size = len(chunks) * CHUNK / 1e6
+    secs, t = sum([put(off, CHUNK) for off in chunks]), now()
+    flush()
+    secs += now() - t
+    speed = {"write": size / secs if secs else 0}
+    speed["wiops"] = iops(lambda off: wr(off, stamped(off, BLK)), chunks)
+    secs = sum([check(off, CHUNK) for off in chunks])
+    speed["read"] = size / secs if secs else 0
+    speed["riops"] = iops(lambda off: rd(off, BLK), chunks)
+    return speed
+
+
+def show_speed(speed):
+    w = speed["write"]
+    print("\n🚀 Speed through this reader" + (" (measured at the start of the card)" if bad else ""))
+    if not w or not speed["read"]:
+        print("  Could not be measured")
+        return
+    classes = [(90, "V90"), (60, "V60"), (30, "U3 / V30"), (10, "Class 10 / U1 / V10"), (6, "Class 6"), (4, "Class 4")]
+    reached = next((name for mb, name in classes if w >= mb), "below Class 4")
+    app = "below A1"
+    if w >= 10 and speed["riops"] >= 1500 and speed["wiops"] >= 500:
+        app = "A2" if speed["riops"] >= 4000 and speed["wiops"] >= 2000 else "A1"
+    print("  Sequential write    %.1f MB/s   (%s level)" % (w, reached))
+    print("  Sequential read     %.1f MB/s" % speed["read"])
+    print("  Random 4K write     %.0f IOPS" % speed["wiops"])
+    print("  Random 4K read      %.0f IOPS   (%s level)" % (speed["riops"], app))
+    print("  💡 A slow reader, port or adapter can hold a good card back.")
+
+
+def report(speed, restored):
+    gb = lambda n: "%.1f GB" % (n / 1e9)
+    print("\n📏 Capacity")
+    print("  Reported by card    " + gb(SIZE))
+    if bad:
+        first = min(bad)
+        wraps = [(p, o) for p, o in bad.items() if o is not None and o < HEAD <= p]
+        above = [s for s in spots if s >= first]
+        lost = sum(s in bad for s in above)
+        moved = any(o is not None for o in bad.values())
+        if wraps:
+            usable = min(wraps)[0] - min(wraps)[1]
+        else:
+            usable = max([s for s in spots if s < first], default=0)
+        if moved or (len(above) >= 3 and lost > 0.9 * len(above)):
+            print("  Actually usable     about " + gb(usable))
+            show_speed(speed)
+            print("\n🚨 FAIL: FAKE CAPACITY. Data past about %s is lost or overwrites other data." % gb(usable))
+            print("👉 Copy off anything you need, then return the card.")
+        else:
+            print("  First failure at    about " + gb(first))
+            show_speed(speed)
+            print("\n❌ FAIL: FAULTY CARD. %d of %d spread-out test points failed. Don't trust it with data."
+                  % (sum(s in bad for s in spots), len(spots)))
+        if not restored:
+            print("❗ Some of the original data could not be put back.")
+        return 1
+    print("  Checked             %d points across the card, plus %d MB in solid blocks, all correct"
+          % (len(spots), sum(len(saved[o]) for o in dirty if o not in spots) // MIB))
+    show_speed(speed)
+    if not restored:
+        print("\n❌ FAIL: the original data could not be fully put back. Treat the card as faulty.")
+        return 1
+    print("\n✅ PASS: no sign of fake capacity. The original data was put back and checked.")
+    w, r = speed["write"], speed["read"]
+    if w and r:
+        print("⏳ Writing and reading every byte (sd-test --full) would take about %d min." % (SIZE / 6e7 * (1 / w + 1 / r) + 1))
+    return 0
+
+
+def stop(*_):
+    raise KeyboardInterrupt
+
+
+signal.signal(signal.SIGTERM, stop)
+signal.signal(signal.SIGHUP, stop)
+try:
+    fd = os.open(DEV, os.O_RDWR)
+except OSError as e:
+    hint = ""
+    if e.errno == errno.EPERM:
+        hint = "\nAllow your terminal under System Settings > Privacy & Security > Full Disk Access."
+    sys.exit("Could not open %s: %s%s" % (DEV, e.strerror, hint))
+speed = None
+try:
+    speed = test()
+except KeyboardInterrupt:
+    print("\n🛑 Stopping.", flush=True)
+finally:
+    restored = restore()
+    os.close(fd)
+if speed is None:
+    print("Stopped. " + ("The original data was put back." if restored else "Some original data could not be put back."))
+    sys.exit(130)
+sys.exit(report(speed, restored))
+PY
+    result=$?
+  } always {
+    diskutil mountDisk $disk >/dev/null 2>&1
+  }
+  (( result == 0 && full )) || return $result
+
+  # Full test: f3 fills the free space of the roomiest volume, then verifies every byte
+  local part mnt free vol="" best=0
+  for part in /dev/$disk /dev/${disk}s<->(N); do
+    mnt="$(_sd_test_info ${part:t} MountPoint)"
+    [[ -n "$mnt" ]] || continue
+    free=$(/bin/df -k "$mnt" | awk 'NR == 2 { print $4 }')
+    (( free > best )) && { best=$free; vol="$mnt" }
+  done
+  if [[ -z "$vol" ]]; then
+    echo "\n❌ The full test needs a volume macOS can mount. Format the card in Disk Utility (this erases it) and try again." >&2
+    return 1
+  fi
+
+  local work out
+  work=$(mktemp -d "$vol/.sd-test.XXXXXX") || return 1
+  printf '\n🧪 Full test: filling %.1f GB of free space on %s (%d%% of the card). Press Ctrl-C to stop.\n' \
+    $(( best * 1024 / 1e9 )) "$vol" $(( best * 102400.0 / size ))
+  result=1
+  {
+    if f3write "$work"; then
+      # Remount so the data is read from the card and not from memory
+      diskutil unmount "$vol" >/dev/null 2>&1
+      diskutil mountDisk $disk >/dev/null 2>&1
+      out=$(f3read "$work" | tee /dev/stderr)
+      [[ "$out" == *"Data LOST: 0.00 Byte"* && "$out" == *"Data OK:"* && "$out" != *"Data OK: 0.00 Byte"* ]] && result=0
+    fi
+  } always {
+    [[ -d "$work" ]] && rm -rf -- "$work"
+  }
+  if (( result == 0 )); then
+    echo "\n✅ PASS: every byte written was read back correctly."
+  else
+    echo "\n❌ FAIL: the full test lost data or did not finish." >&2
+  fi
+  return $result
+}
