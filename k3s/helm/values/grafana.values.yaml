@@ -31,9 +31,15 @@ grafana:
       enabled: true
       kind: HTTPRoute
       apiVersion: gateway.networking.k8s.io/v1
+      # The shared gateway, and the listeners this release adds to it below
+      # (extraManifests). A route reaches a ListenerSet's listeners only by
+      # naming it, and it is named after the release.
       parentRefs:
       - name: http-gateway
         namespace: kgateway-system
+      - group: gateway.networking.k8s.io
+        kind: ListenerSet
+        name: grafana
       hostnames:
       - graf.livingroom.cloud
       matches:
@@ -146,3 +152,65 @@ prometheusOperator:
     requests:
       cpu: 100m
       memory: 100Mi
+
+# HTTPS for Grafana's own hostnames. This adds a listener for each hostname of
+# the route above to the shared gateway, as a ListenerSet, and a certificate
+# for each, so the gateway does not have to know Grafana exists. Nothing is
+# repeated here: the hostnames and the gateway are read from the route, and
+# the issuer from the gateway's cert-manager.io/cluster-issuer annotation. The
+# gateway has to allow it (spec.allowedListeners).
+extraManifests:
+  https-listeners: |
+    {{- $route := .Values.grafana.route.main -}}
+    {{- $hostnames := $route.hostnames | default list | uniq -}}
+    {{- $gateway := first ($route.parentRefs | default list) | default dict -}}
+    {{- $gatewayNamespace := $gateway.namespace | default .Release.Namespace -}}
+    {{- $live := lookup "gateway.networking.k8s.io/v1" "Gateway" $gatewayNamespace ($gateway.name | default "") -}}
+    {{- /* Rendered without a cluster to ask, as helm template does, the name below stands in. */ -}}
+    {{- $issuer := dig "metadata" "annotations" "cert-manager.io/cluster-issuer" "the-gateways-cluster-issuer" ($live | default dict) -}}
+    {{- if and $route.enabled $hostnames $gateway.name }}
+    apiVersion: gateway.networking.k8s.io/v1
+    kind: ListenerSet
+    metadata:
+      name: {{ .Release.Name }}
+      namespace: {{ .Release.Namespace }}
+    spec:
+      parentRef:
+        group: gateway.networking.k8s.io
+        kind: Gateway
+        name: {{ $gateway.name }}
+        namespace: {{ $gatewayNamespace }}
+      listeners:
+        {{- range $hostnames }}
+        - name: {{ . | replace "*" "wildcard" | quote }}
+          hostname: {{ . | quote }}
+          port: 443
+          protocol: HTTPS
+          allowedRoutes:
+            namespaces:
+              from: Same
+          tls:
+            mode: Terminate
+            certificateRefs:
+              - name: {{ printf "%s-tls-%s" $.Release.Name (. | replace "*" "wildcard" | replace "." "-") | trunc 63 | trimSuffix "-" }}
+        {{- end }}
+    {{- range $hostnames }}
+    {{- $certificate := printf "%s-tls-%s" $.Release.Name (. | replace "*" "wildcard" | replace "." "-") | trunc 63 | trimSuffix "-" }}
+    ---
+    # One certificate for one hostname, never one for several. A browser
+    # reuses a connection for any other name its certificate covers, and a
+    # listener only knows the routes for its own hostname.
+    apiVersion: cert-manager.io/v1
+    kind: Certificate
+    metadata:
+      name: {{ $certificate }}
+      namespace: {{ $.Release.Namespace }}
+    spec:
+      secretName: {{ $certificate }}
+      dnsNames:
+        - {{ . | quote }}
+      issuerRef:
+        kind: ClusterIssuer
+        name: {{ $issuer }}
+    {{- end }}
+    {{- end }}
