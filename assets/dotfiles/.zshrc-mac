@@ -77,116 +77,172 @@ smb_mount() {
   fi
 }
 
-# Delete downloaded Apple moving wallpapers (macOS Sonoma+)
+# Clear rebuildable caches and leftover downloads
 # Usage:
-#   clean_apple_moving_wallpapers           # delete system-wide cache (requires sudo)
-clean_apple_moving_wallpapers() {
-  local SYSTEM_PATH="/Library/Application Support/com.apple.idleassetsd/Customer"
-  local USER_PATH="$HOME/Library/Application Support/com.apple.idleassetsd/Customer"
-  local TARGETS=()
-  local DRY_RUN=0
-  local USER_ONLY=0
+#   clean-mac             # list what will be deleted, then ask before deleting
+#   clean-mac --dry-run   # list what would be deleted and the space freed, change nothing
+_clean_mac_size() {
+  if (( $1 >= 1048576 )); then
+    printf '%.1f GB' $(( $1 / 1048576.0 ))
+  else
+    printf '%.1f MB' $(( $1 / 1024.0 ))
+  fi
+}
 
-  # Parse flags
+clean-mac() {
+  emulate -L zsh
+  local dry_run=0
+
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --dry-run) DRY_RUN=1; shift ;;
-      --user) USER_ONLY=1; shift ;;
+      -n|--dry-run) dry_run=1; shift ;;
       -h|--help)
-        echo "Delete downloaded Apple moving wallpaper video assets (.mov)."
+        echo "Clear rebuildable caches and leftover downloads."
         echo "Usage:"
-        echo "  clean_apple_moving_wallpapers           # delete system-wide cache (requires sudo)"
-        echo "  clean_apple_moving_wallpapers --dry-run # list what would be deleted"
-        echo "  clean_apple_moving_wallpapers --user    # clean only current user's cache (no sudo)"
-        echo "Options:"
-        echo "  --dry-run   List files and actions without deleting"
-        echo "  --user      Operate only on the current user's cache: \"$USER_PATH\""
+        echo "  clean-mac                 # list what will be deleted, then ask before deleting"
+        echo "  clean-mac -n, --dry-run   # list what would be deleted and the space freed"
         return 0
         ;;
-      *)
-        echo "Unknown option: $1" >&2
-        return 2
-        ;;
+      *) echo "Unknown option: $1 (try --help)" >&2; return 2 ;;
     esac
   done
 
-  # Build target paths
-  if [[ $USER_ONLY -eq 1 ]]; then
-    TARGETS+=("$USER_PATH")
-  else
-    TARGETS+=("$SYSTEM_PATH" "$USER_PATH")
+  if [[ -z "$HOME" || ! -d "$HOME" ]]; then
+    echo "HOME is not set to a directory" >&2
+    return 1
   fi
 
-  # Check macOS version (Sonoma 14+ recommended)
-  local PRODUCT_VERSION
-  PRODUCT_VERSION=$(sw_vers -productVersion 2>/dev/null || echo "")
-  if [[ -n "$PRODUCT_VERSION" ]]; then
-    echo "macOS version: $PRODUCT_VERSION"
-  fi
+  local caches="$HOME/Library/Caches"
+  local support="$HOME/Library/Application Support"
+  local tmp_cache="$(getconf DARWIN_USER_CACHE_DIR)"
+  local pio="$HOME/.platformio/penv/bin/pio"
 
-  # Advise switching to static wallpaper to avoid 'in use' or redownload
-  echo "Tip: Switch to a static wallpaper in System Settings → Wallpaper before cleaning."
+  # Caches tied to one of these are skipped while a matching process is running
+  local -A in_use=(
+    'Chrome'              '/Google Chrome.app/Contents/MacOS/Google Chrome'
+    'Grok Build/Cursor'   '/Contents/MacOS/Cursor( |$)'
+    'Docker'              '/Docker.app/Contents/'
+    'Raspberry Pi Imager' '/Raspberry Pi Imager.app/Contents/'
+    'Ledger'              '/Ledger (Wallet|Live).app/Contents/'
+    'Next.js'             'next-server|next (dev|build|start)'
+    'uvx tools'           '/\.cache/uv/'
+    'pnpm dlx tools'      '/Library/Caches/pnpm/'
+  )
 
-  # Quit wallpaper-related processes (safe even in dry-run)
-  echo "Stopping wallpaper services..."
-  killall Wallpaper 2>/dev/null || true
-  killall "Wallpaper (System Settings)" 2>/dev/null || true
-  killall idleassetsd 2>/dev/null || true
+  # label | in_use key (optional) | folder to empty
+  local -a targets=(
+    "Wallpaper image cache||$HOME/Library/Containers/com.apple.wallpaper.agent/Data/Library/Caches/com.apple.wallpaper.caches/extension-com.apple.wallpaper.extension.image"
+    "Aerial wallpaper videos||$support/com.apple.wallpaper/aerials/videos"
+    "Docker staged update|Docker|$support/com.docker.install"
+    "Chrome cache|Chrome|$caches/Google"
+    "Chrome updater cache|Chrome|$support/Google/GoogleUpdater/crx_cache"
+    "Cursor cache|Grok Build/Cursor|$support/Cursor/Cache"
+    "Cursor compiled code|Grok Build/Cursor|$support/Cursor/CachedData"
+    "npm cache||$HOME/.npm/_cacache"
+    "pnpm cache|pnpm dlx tools|$caches/pnpm"
+    "uv cache|uvx tools|$HOME/.cache/uv"
+    "Go build cache||$caches/go-build"
+    "goimports cache||$caches/goimports"
+    "Homebrew downloads||$caches/Homebrew"
+    "Raspberry Pi image|Raspberry Pi Imager|$caches/Raspberry Pi"
+    "Ledger updater|Ledger|$caches/ledger-live-desktop-updater"
+  )
+  [[ -n "$tmp_cache" ]] && targets+=("clang module cache||${tmp_cache%/}/clang")
 
-  # For each target path, list and delete .mov files
-  local found_any=0
-  for path in "${TARGETS[@]}"; do
-    if [[ -d "$path" ]]; then
-      echo "Scanning: $path"
-      local list_cmd=("find" "$path" "-type" "f" "-name" "*.mov")
-      local files
-      files=$("${list_cmd[@]}" 2>/dev/null)
-      if [[ -n "$files" ]]; then
-        found_any=1
-        echo "Found the following video assets:"
-        echo "$files"
-        if [[ $DRY_RUN -eq 1 ]]; then
-          echo "[DRY-RUN] Skipping deletion for: $path"
-        else
-          # System path usually needs sudo; user path does not
-          if [[ "$path" == "$SYSTEM_PATH" && $USER_ONLY -ne 1 ]]; then
-            echo "Deleting system-wide assets (sudo may prompt for password)..."
-            sudo find "$path" -type f -name "*.mov" -exec rm -f {} + 2>/dev/null
-          else
-            echo "Deleting user assets..."
-            find "$path" -type f -name "*.mov" -exec rm -f {} + 2>/dev/null
-          fi
-          echo "Removing empty directories in: $path"
-          if [[ "$path" == "$SYSTEM_PATH" && $USER_ONLY -ne 1 ]]; then
-            sudo find "$path" -type d -empty -delete 2>/dev/null
-          else
-            find "$path" -type d -empty -delete 2>/dev/null
-          fi
-        fi
-      else
-        echo "No .mov assets found in: $path"
-      fi
+  # "path" is tied to PATH in zsh, so never use it as a variable name here
+  local dir
+  for dir in "$HOME"/git/*/.next(N/); do
+    targets+=("Next.js build (${dir:h:t})|Next.js|$dir")
+  done
+
+  echo "Measuring..."
+  local entry label app target kb
+  local -a parts rows skipped
+  local -A quit_first
+  local total=0 skipped_total=0
+  for entry in "${targets[@]}"; do
+    parts=("${(@s:|:)entry}")
+    label="${parts[1]}" app="${parts[2]}" target="${parts[3]}"
+    [[ -d "$target" ]] || continue
+    kb=$(/usr/bin/du -skx "$target" 2>/dev/null | cut -f1)
+    (( ${kb:-0} > 0 )) || continue
+    if [[ -n "$app" ]] && pgrep -f "${in_use[$app]}" >/dev/null; then
+      skipped+=("$kb|$label|$target")
+      quit_first[$app]=1
+      (( skipped_total += kb ))
     else
-      echo "Path not present: $path"
+      rows+=("$kb|$label|$target")
+      (( total += kb ))
     fi
   done
 
-  if [[ $found_any -eq 0 ]]; then
-    echo "No downloaded moving wallpaper videos were found."
-  fi
-
-  # Restart idleassetsd to refresh state
-  echo "Restarting idleassetsd..."
-  if [[ $DRY_RUN -eq 1 ]]; then
-    echo "[DRY-RUN] Would run: launchctl kickstart -k system/com.apple.idleassetsd"
-  else
-    # Use sudo when operating on system path
-    if [[ $USER_ONLY -ne 1 ]]; then
-      sudo launchctl kickstart -k system/com.apple.idleassetsd 2>/dev/null || true
-    else
-      launchctl kickstart -k gui/$(id -u)/com.apple.idleassetsd 2>/dev/null || true
+  # PlatformIO works out for itself which packages are unused
+  local pio_out pio_pkgs
+  if [[ -x "$pio" ]]; then
+    pio_out=$("$pio" system prune --dry-run 2>/dev/null)
+    kb=$(awk '/^Total reclaimed space/ {
+      n = $NF + 0; u = $NF; sub(/^[0-9.]+/, "", u)
+      if (u == "GB") n *= 1048576; else if (u == "MB") n *= 1024; else if (u == "B") n /= 1024
+      printf "%d", n
+    }' <<< "$pio_out")
+    pio_pkgs=$(awk '$1 ~ /^[a-z0-9_-]+\/[a-z]/ && $NF ~ /B$/ { printf "%s%s@%s", sep, $1, $2; sep = ", " }' <<< "$pio_out")
+    if (( ${kb:-0} > 0 )); then
+      rows+=("$kb|PlatformIO unused files|pio: cache${pio_pkgs:+, $pio_pkgs}")
+      (( total += kb ))
     fi
   fi
 
-  echo "Done. If the UI still shows moving sets, that's expected—selecting them will re-download assets."
+  if (( ${#rows} )); then
+    (( dry_run )) && echo "\nWould delete:" || echo "\nWill delete:"
+    for entry in "${(@On)rows}"; do
+      parts=("${(@s:|:)entry}")
+      printf '  %9s  %-34s %s\n' "$(_clean_mac_size ${parts[1]})" "${parts[2]}" "${parts[3]/#$HOME/~}"
+    done
+    printf '  %9s  %s\n' "$(_clean_mac_size $total)" "TOTAL (estimate)"
+  else
+    echo "\nNothing to delete."
+  fi
+
+  if (( ${#skipped} )); then
+    echo "\nSkipped because it's in use (quit ${(j:, :)${(@ko)quit_first}} to include):"
+    for entry in "${(@On)skipped}"; do
+      parts=("${(@s:|:)entry}")
+      printf '  %9s  %-34s %s\n' "$(_clean_mac_size ${parts[1]})" "${parts[2]}" "${parts[3]/#$HOME/~}"
+    done
+    printf '  %9s  %s\n' "$(_clean_mac_size $skipped_total)" "more available"
+  fi
+
+  if (( dry_run )); then
+    echo "\nDry run: nothing was deleted."
+    return 0
+  fi
+  (( ${#rows} )) || return 0
+
+  echo
+  if ! read -q "?Permanently delete the items above? [y/N] "; then
+    echo "\nCancelled. Nothing was deleted."
+    return 1
+  fi
+  echo
+
+  local before=$(/bin/df -k "$HOME" | awk 'NR == 2 { print $4 }')
+  local failed=0
+  for entry in "${rows[@]}"; do
+    parts=("${(@s:|:)entry}")
+    label="${parts[2]}" target="${parts[3]}"
+    echo "Clearing $label..."
+    if [[ "$target" == pio:* ]]; then
+      "$pio" system prune --force >/dev/null || failed=1
+    else
+      # Empty the folder but keep it; find does not follow symlinks
+      /usr/bin/find -x "$target" -mindepth 1 -delete || failed=1
+    fi
+  done
+  local after=$(/bin/df -k "$HOME" | awk 'NR == 2 { print $4 }')
+
+  echo "\nFree space: $(_clean_mac_size $before) -> $(_clean_mac_size $after)"
+  if (( failed )); then
+    echo "Some files could not be deleted (see errors above)." >&2
+    return 1
+  fi
 }
