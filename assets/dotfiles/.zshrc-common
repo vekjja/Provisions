@@ -9,6 +9,41 @@ export PATH="$PATH:$HOME/.local/bin"
 # postgres client only (keg-only libpq) -- no local server to squat on :5432
 export PATH="/opt/homebrew/opt/libpq/bin:$PATH"
 
+#### Oh My Zsh ####
+export ZSH="$HOME/.oh-my-zsh"
+plugins=(git)
+
+# History Settings
+export HISTSIZE=10000
+export SAVEHIST=10000
+export HISTFILE=$HOME/.zsh_history
+
+# ZSH Globals
+export UPDATE_ZSH_DAYS=7 # Update every week
+
+# Zsh Configuration
+export COMPLETION_WAITING_DOTS="true" # Waiting dots
+zstyle ':completion:*' completer _complete _ignored
+zstyle :compinstall filename '~/.zshrc'
+
+# Initialize Zsh completion system
+autoload -Uz compinit
+compinit
+
+# Other Settings
+setopt autocd
+bindkey -e
+
+# Load Oh My Zsh
+if [ -f "$ZSH/oh-my-zsh.sh" ]; then
+  source $ZSH/oh-my-zsh.sh
+fi
+
+#### Oh My Posh ####
+if command -v oh-my-posh &>/dev/null; then
+  eval "$(oh-my-posh init zsh --config ~/.kev.omp.json)"
+fi
+
 # Terminal Colors
 export PURP='\033[0;35m'
 export BLU='\033[0;34m'
@@ -45,6 +80,7 @@ export PATH="${GOPATH}/bin:${GOROOT}/bin:$PATH"
 
 #### Git ####
 alias g="git"
+alias gl="git log"
 alias gp="git push"
 alias gs="git status"
 alias gb="git branch"
@@ -52,13 +88,7 @@ alias gc="git commit"
 alias gpll="git pull"
 alias gco="git checkout"
 alias gpm="git add .;git commit;git push"
-alias gpn="git add .;git commit;git push --no-verify"
-alias gl="git log"
-function gsquash() {
-  git reset $(git merge-base ${1} HEAD)
-  git add -A
-  git commit -m ${2}
-}
+
 function gprune() {
   git fetch origin
   git fetch --prune origin
@@ -69,9 +99,6 @@ function gpa() {
   git commit -a ${1:+-m "$1"}
   git push
 }
-
-#### NodeJS/NPM ####
-alias n="npm run"
 
 #### PlatformIO ####
 # Use Cursor/PlatformIO core (not the Fedora system package).
@@ -96,32 +123,6 @@ alias tfd="terraform destroy"
 alias tfs="terraform show"
 alias tfg="terraform graph"
 alias tfo="terraform output"
-
-#### Oh My Zsh ####
-export ZSH="$HOME/.oh-my-zsh"
-
-plugins=(git)
-
-# History Settings
-export HISTSIZE=10000
-export SAVEHIST=10000
-export HISTFILE=$HOME/.zsh_history
-
-# ZSH Globals
-export UPDATE_ZSH_DAYS=7 # Update every week
-
-# Zsh Configuration
-export COMPLETION_WAITING_DOTS="true" # Waiting dots
-zstyle ':completion:*' completer _complete _ignored
-zstyle :compinstall filename '~/.zshrc'
-
-# Initialize Zsh completion system
-autoload -Uz compinit
-compinit
-
-# Other Settings
-setopt autocd
-bindkey -e
 
 #### Python ####
 export PATH="$HOME/.pyenv/bin:$PATH"
@@ -458,12 +459,3 @@ if command -v autojump &>/dev/null; then
   fi
 fi
 
-# Oh My Zsh
-if [ -f "$ZSH/oh-my-zsh.sh" ]; then
-  source $ZSH/oh-my-zsh.sh
-fi
-
-#### Oh My Posh ####
-if command -v oh-my-posh &>/dev/null; then
-  eval "$(oh-my-posh init zsh --config ~/.kev.omp.json)"
-fi
