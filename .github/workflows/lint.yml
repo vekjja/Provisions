@@ -27,8 +27,10 @@ jobs:
       - name: Install ansible-lint
         run: pipx install --include-deps ansible-lint
 
+      # --force: the runner image ships older collections that ansible-galaxy
+      # counts as installed, but ansible-lint cannot resolve every module in them.
       - name: Install collections
-        run: ansible-galaxy collection install -r requirements.yml
+        run: ansible-galaxy collection install --force -r requirements.yml -p ~/.ansible/collections
 
       # ansible.cfg needs ./vault_password. CI never decrypts anything.
       - name: Add a placeholder vault password

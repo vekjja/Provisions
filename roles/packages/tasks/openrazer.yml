@@ -17,10 +17,9 @@
   args:
     creates: /etc/yum.repos.d/hardware:razer.repo
   vars:
-    packages_fedora_rawhide: "{{ packages_fedora_release.content | b64decode is search('(?i)rawhide') }}"
     packages_fedora_major: "{{ ansible_facts['distribution_major_version'] | int }}"
     packages_openrazer_repo_command: >-
-      {% if packages_fedora_rawhide | bool %}
+      {% if packages_fedora_release.content | b64decode is search('(?i)rawhide') %}
       dnf config-manager addrepo --from-repofile=https://download.opensuse.org/repositories/hardware:/razer/Fedora_Rawhide/hardware:razer.repo
       {% elif packages_fedora_major | int >= 41 %}
       dnf config-manager addrepo --from-repofile=https://openrazer.github.io/hardware:razer.repo
