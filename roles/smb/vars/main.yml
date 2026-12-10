@@ -1,0 +1,5 @@
+---
+# Every user named in a share's valid_users (comma separated).
+smb_users: >-
+  {{ smb_shares | selectattr('valid_users', 'defined') | map(attribute='valid_users')
+     | map('split', ',') | flatten | map('trim') | unique | list }}

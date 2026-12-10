@@ -1,0 +1,7 @@
+---
+# The role manages one block of /etc/fstab, not single mounts, so mount
+# everything in it rather than calling ansible.posix.mount per entry.
+- name: Mount all filesystems # noqa: command-instead-of-module
+  become: true
+  ansible.builtin.command: mount -a
+  changed_when: true

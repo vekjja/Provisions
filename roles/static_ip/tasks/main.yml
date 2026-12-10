@@ -1,0 +1,6 @@
+---
+- name: Configure a static address on Debian
+  ansible.builtin.include_tasks: debian.yml
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - static_ip is defined

@@ -1,3 +1,35 @@
-- name: Debian Tasks
-  ansible.builtin.include_tasks: debian.yml
-  when: ansible_facts['os_family'] == 'Debian' and hostname is defined
+---
+- name: Set the hostname
+  when:
+    - hostname is defined
+    - ansible_facts['os_family'] in ['Debian', 'RedHat']
+  become: true
+  block:
+    - name: Set the hostname
+      ansible.builtin.hostname:
+        name: "{{ hostname }}"
+
+    - name: Resolve the hostname locally
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        regexp: '^127\.0\.1\.1\s'
+        line: "127.0.1.1 {{ hostname }}"
+      when: ansible_facts['os_family'] == 'Debian'
+
+    - name: Check for cloud-init
+      ansible.builtin.stat:
+        path: /etc/cloud/cloud.cfg.d
+      register: hostname_cloud_init
+
+    # Otherwise cloud-init puts the cloud's name back on the next boot, and
+    # services keyed on the hostname (a K3s node name) break.
+    - name: Keep cloud-init from resetting the hostname
+      ansible.builtin.copy:
+        dest: /etc/cloud/cloud.cfg.d/99-preserve-hostname.cfg
+        content: |
+          # Managed by Ansible (roles/hostname)
+          preserve_hostname: true
+        owner: root
+        group: root
+        mode: "0644"
+      when: hostname_cloud_init.stat.exists

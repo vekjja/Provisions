@@ -1,0 +1,17 @@
+# {{ ansible_managed }}
+network:
+  version: 2
+  renderer: networkd
+  ethernets:
+    {{ static_ip.interface }}:
+      dhcp4: false
+      addresses:
+        - {{ static_ip.address }}/{{ static_ip.netmask | default(24) }}
+      routes:
+        - to: default
+          via: {{ static_ip.gateway }}
+      nameservers:
+        addresses: {{ static_ip.nameservers | default(['8.8.8.8', '8.8.4.4']) | to_json }}
+{% if static_ip.search is defined %}
+        search: {{ static_ip.search | to_json }}
+{% endif %}

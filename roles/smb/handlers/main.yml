@@ -1,9 +1,9 @@
-- name: restart samba
+---
+- name: Restart Samba
   become: true
-  systemd:
+  ansible.builtin.systemd_service:
     name: "{{ item }}"
     state: restarted
   loop:
     - smbd
     - nmbd
-

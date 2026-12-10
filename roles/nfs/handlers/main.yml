@@ -1,0 +1,5 @@
+---
+- name: Re-export NFS shares
+  become: true
+  ansible.builtin.command: exportfs -ra
+  changed_when: true

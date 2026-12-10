@@ -1,27 +1,38 @@
-- name: Link Files (Local User)
+---
+# `src` is relative to assets/. Local hosts get symlinks into this checkout so
+# edits show up at once. Remote hosts get copies.
+
+- name: Link files (local)
   ansible.builtin.file:
-    src: "{{ lookup('pipe', 'realpath ' + inventory_dir + '/../assets/' + item.src) }}"
+    src: "{{ (files_assets_dir ~ '/' ~ item.src) | realpath }}"
     dest: "{{ item.dest }}"
-    mode: "0644"
     state: link
     force: true
     follow: false
   loop: "{{ files.user | default([]) }}"
+  loop_control:
+    label: "{{ item.dest }}"
   when: "'local' in group_names"
 
-- name: Copy Files (Remote User)
+- name: Copy files (remote user)
   ansible.builtin.copy:
-    src: "{{ lookup('pipe', 'realpath ' + inventory_dir + '/../assets/' + item.src) }}"
+    src: "{{ files_assets_dir }}/{{ item.src }}"
     dest: "{{ item.dest }}"
-    mode: "0644"
+    mode: "{{ item.mode | default('0644') }}"
   loop: "{{ files.user | default([]) }}"
-  when: "'remote' in group_names"
+  loop_control:
+    label: "{{ item.dest }}"
+  when: "'local' not in group_names"
 
-- name: Copy Files (Remote Root)
+- name: Copy files (remote root)
   become: true
   ansible.builtin.copy:
-    src: "{{ lookup('pipe', 'realpath ' + inventory_dir + '/../assets/' + item.src) }}"
+    src: "{{ files_assets_dir }}/{{ item.src }}"
     dest: "{{ item.dest }}"
-    mode: "0644"
+    owner: root
+    group: root
+    mode: "{{ item.mode | default('0644') }}"
   loop: "{{ files.root | default([]) }}"
-  when: "'remote' in group_names"
+  loop_control:
+    label: "{{ item.dest }}"
+  when: "'local' not in group_names"

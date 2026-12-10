@@ -1,5 +1,24 @@
-# vim:ft=ansible
-- name: Unix Tasks
-  ansible.builtin.include_tasks: unix.yml
-  when: k3s is defined
-  tags: [k3s, kubeconfig]
+---
+- name: Check the host can run K3s
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['system'] == 'Linux'
+      - ansible_facts['service_mgr'] == 'systemd'
+    fail_msg: The k3s role needs a Linux host running systemd.
+    quiet: true
+
+- name: Merge per-host tuning onto the defaults
+  ansible.builtin.set_fact:
+    k3s_tuning_effective: "{{ k3s_tuning_defaults | combine(k3s_tuning) }}"
+
+- name: Tune the host
+  ansible.builtin.import_tasks: tuning.yml
+  when: k3s_tuning_effective.enabled | bool
+
+- name: Install K3s
+  ansible.builtin.import_tasks: install.yml
+
+- name: Fetch the kubeconfig
+  ansible.builtin.import_tasks: kubeconfig.yml
+  when: k3s_kubeconfig_fetch | bool
+  tags: [kubeconfig]

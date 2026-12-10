@@ -48,6 +48,6 @@ spec:
   - dnsName: example.authriz.io
     recordType: A
     recordTTL: 300
-    targets: [ "52.200.204.147" ]
+    targets: [ "34.231.82.228" ]
 ---
 EOF

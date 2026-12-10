@@ -1,0 +1,7 @@
+---
+- name: Refresh the font cache
+  become: true
+  ansible.builtin.command:
+    cmd: fc-cache -f
+    # Headless servers often have no fontconfig. Nothing to refresh there.
+    removes: /usr/bin/fc-cache

@@ -1,0 +1,4 @@
+---
+# https://github.com/ryanoasis/nerd-fonts/releases
+nerd_fonts_version: v3.3.0
+nerd_fonts_url: "https://github.com/ryanoasis/nerd-fonts/releases/download/{{ nerd_fonts_version }}"

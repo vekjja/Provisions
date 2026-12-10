@@ -1,41 +1,47 @@
-- name: Ensure UFW is installed
+---
+- name: Install UFW
   become: true
-  apt:
+  ansible.builtin.apt:
     name: ufw
     state: present
     update_cache: true
+    cache_valid_time: 3600
 
-- name: Disable UFW temporarily
+- name: Remove every existing rule first
   become: true
-  ufw:
-    state: disabled
-  failed_when: false
+  community.general.ufw:
+    state: reset
+  when: ufw_reset | bool
 
-- name: Reset UFW to default state
+- name: Turn off IPv6 rules
   become: true
-  command: ufw --force reset
-  changed_when: true
-
-- name: Disable IPv6 in UFW
-  become: true
-  lineinfile:
+  ansible.builtin.lineinfile:
     path: /etc/default/ufw
-    regexp: '^IPV6='
-    line: 'IPV6=no'
-    state: present
+    regexp: "^IPV6="
+    line: IPV6=no
 
-- name: Configure UFW firewall rules
+- name: Deny incoming and allow outgoing traffic by default
   become: true
-  ufw:
+  community.general.ufw:
+    direction: "{{ item.direction }}"
+    default: "{{ item.policy }}"
+  loop:
+    - { direction: incoming, policy: deny }
+    - { direction: outgoing, policy: allow }
+
+- name: Add firewall rules
+  become: true
+  community.general.ufw:
     rule: "{{ item.rule | default('allow') }}"
     port: "{{ item.port | default(omit) }}"
     proto: "{{ item.proto | default('tcp') }}"
-    from: "{{ item.from | default(omit) }}"
+    from_ip: "{{ item.from | default('any') }}"
     comment: "{{ item.comment | default(omit) }}"
-  loop: "{{ firewall_rules | default([]) }}"
+  loop: "{{ firewall_rules }}"
+  loop_control:
+    label: "{{ item.comment | default(item.port | default(item.from)) }}"
 
 - name: Enable UFW
   become: true
-  ufw:
+  community.general.ufw:
     state: enabled
-

@@ -1,5 +1,7 @@
-- name: Install Mac Casks
-  ansible.builtin.homebrew_cask:
-    name: "{{ casks | default([]) }}"
+---
+- name: Install casks
+  community.general.homebrew_cask:
+    name: "{{ casks }}"
     state: present
-  tags: casks
+  when: casks | default([]) | length > 0
+  tags: [casks]

@@ -8,7 +8,7 @@ Usage: provision.sh [-l|-r] [-n inventory-host] [-t tag] [-e tag]
   -l   Provision this machine (default) with playbooks/provision-local.yml
   -r   Provision one remote host with playbooks/provision.yml
   -n   Inventory host to limit to. Local mode defaults to this machine when
-       its short hostname matches a host in .ansible/hosts.
+       its short hostname matches a host in inventory/hosts.yml.
   -t   Run only tasks with this tag. Repeatable.
   -e   Skip tasks with this tag. Repeatable.
 
@@ -16,6 +16,7 @@ Examples:
   ./scripts/provision.sh
   ./scripts/provision.sh -n GameBox -t packages
   ./scripts/provision.sh -r -n mini-cloud -t k3s
+  ./scripts/provision.sh -r -n dev-node-0.livingroom.cloud
 EOF
 }
 
@@ -117,7 +118,7 @@ repo_from_script() {
   fi
   script_dir="$(cd "$(dirname "$script_path")" && pwd)"
   candidate="$(cd "${script_dir}/.." && pwd)"
-  if [[ -f "${candidate}/ansible.cfg" && -f "${candidate}/.ansible/hosts" ]]; then
+  if [[ -f "${candidate}/ansible.cfg" && -f "${candidate}/inventory/hosts.yml" ]]; then
     repo_root="$candidate"
     return 0
   fi
@@ -149,46 +150,27 @@ ensure_repo() {
   fi
 }
 
+# Hosts in an inventory group, one per line, from Ansible's own view of the
+# inventory so YAML, children and patterns all behave as Ansible sees them.
+group_hosts() {
+  ansible-inventory --graph "$1" 2>/dev/null | sed -n 's/^[[:space:]|]*--\([^@].*\)$/\1/p' | sort -u
+}
+
+# Print the inventory name in a group matching $1, ignoring case.
 host_in_group() {
-  local host="$1" group="$2" current="" line name host_lc name_lc
-  host_lc="$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')"
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%%#*}"
-    line="${line#"${line%%[![:space:]]*}"}"
-    line="${line%"${line##*[![:space:]]}"}"
-    [[ -z "$line" ]] && continue
-    if [[ "$line" == \[*\] ]]; then
-      current="${line#[}"
-      current="${current%]}"
-      continue
-    fi
-    [[ "$current" == "$group" ]] || continue
-    name="${line%%[[:space:]]*}"
-    name_lc="$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')"
-    if [[ "$name_lc" == "$host_lc" ]]; then
+  local host_lc name
+  host_lc="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+  while IFS= read -r name; do
+    if [[ "$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')" == "$host_lc" ]]; then
       printf '%s\n' "$name"
       return 0
     fi
-  done < .ansible/hosts
+  done < <(group_hosts "$2")
   return 1
 }
 
 list_group() {
-  local group="$1" current="" line name
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%%#*}"
-    line="${line#"${line%%[![:space:]]*}"}"
-    line="${line%"${line##*[![:space:]]}"}"
-    [[ -z "$line" ]] && continue
-    if [[ "$line" == \[*\] ]]; then
-      current="${line#[}"
-      current="${current%]}"
-      continue
-    fi
-    [[ "$current" == "$group" ]] || continue
-    name="${line%%[[:space:]]*}"
-    printf '  %s\n' "$name"
-  done < .ansible/hosts
+  group_hosts "$1" | sed 's/^/  /'
 }
 
 echo "Running setup for $(os_label)"
@@ -206,18 +188,14 @@ else
   group="local"
 fi
 
+echo "Installing Ansible collections from requirements.yml"
+ansible-galaxy collection install -r requirements.yml >/dev/null
+
+# Only host_vars/mini-cloud/vault.yml is encrypted. Use the password when this
+# checkout has it; hosts without vaulted vars run fine without.
 vault_file="${repo_root}/.ansible/vault_password"
-if [[ ! -f "$vault_file" ]]; then
-  if [[ "$mode" == "remote" ]]; then
-    echo "Missing ${vault_file}."
-    echo "Remote provisioning decrypts playbooks/group_vars/vault.yml. Create that gitignored file with the vault password, then rerun."
-    exit 1
-  fi
-  local_vault="$(mktemp)"
-  chmod 600 "$local_vault"
-  printf '%s\n' "local-only" >"$local_vault"
-  export ANSIBLE_VAULT_PASSWORD_FILE="$local_vault"
-  echo "No .ansible/vault_password file. The local playbook does not use the vault."
+if [[ -f "$vault_file" ]]; then
+  export ANSIBLE_VAULT_PASSWORD_FILE="$vault_file"
 fi
 
 requested="$limit"

@@ -1,0 +1,4 @@
+---
+# New Samba users get smb_user_password (from the vault). Set true to also
+# reset existing users to it, e.g. after rotating the vault value.
+smb_update_passwords: false

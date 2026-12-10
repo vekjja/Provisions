@@ -34,7 +34,7 @@ helm upgrade --install kgateway oci://cr.kgateway.dev/kgateway-dev/charts/kgatew
 
 # Bind the Envoy proxy to the node network so ports 80/443 are reachable on the EC2 EIP.
 # hostNetwork forbids pod sysctls; set net.ipv4.ip_unprivileged_port_start=0 on the node
-# (see k3s.tuning.extra_sysctls in dev-node-0 host vars).
+# (see k3s_tuning.extra_sysctls in inventory/host_vars/dev-node-0.livingroom.cloud.yml).
 # https://kgateway.dev/docs/envoy/latest/setup/customize/configs/
 kubectl apply -f- <<EOF
 apiVersion: gateway.kgateway.dev/v1alpha1
@@ -65,7 +65,7 @@ metadata:
   name: http-gateway
   namespace: kgateway-system
   annotations:
-    external-dns.alpha.kubernetes.io/target: "52.200.204.147"
+    external-dns.alpha.kubernetes.io/target: "34.231.82.228"
     cert-manager.io/cluster-issuer: "cloudflare-letsencrypt-production"
 spec:
   gatewayClassName: kgateway

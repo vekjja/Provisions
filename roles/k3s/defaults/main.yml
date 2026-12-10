@@ -1,32 +1,43 @@
-# vim:ft=ansible
+---
+# K3s release to install, e.g. v1.37.3+k3s1 (https://github.com/k3s-io/k3s/releases).
+# Empty installs the newest release on k3s_channel once and never upgrades it.
+# Changing the pin upgrades the node on the next run. Upgrade one minor at a time.
+k3s_version: ""
+k3s_channel: stable
+k3s_install_url: https://get.k3s.io
 
-# Node-level tuning for Kubernetes log tailers (e.g., Grafana Alloy / Promtail) and watchers.
-# These errors often show up as:
-#   "failed to create fsnotify watcher: too many open files"
-#
-# Override per host with `k3s_tuning:` and only the keys you want to change. Ansible replaces
-# dicts instead of merging them, so the role merges k3s_tuning onto these defaults itself.
+# Rendered to /etc/rancher/k3s/config.yaml. Keys are `k3s server` flags without
+# the leading dashes: https://docs.k3s.io/installation/configuration#configuration-file
+k3s_config: {}
+
+# Admin kubeconfig K3s writes on the node.
+k3s_admin_kubeconfig_path: /etc/rancher/k3s/k3s.yaml
+
+# Kubeconfig on the node for ansible_user, relative to their home. Empty skips it.
+k3s_user_kubeconfig: .kube/config
+
+# Kubeconfig on the machine running Ansible.
+k3s_kubeconfig_fetch: true
+k3s_kubeconfig_context: "{{ inventory_hostname_short }}"
+k3s_kubeconfig_server: "{{ ansible_host | default(inventory_hostname) }}"
+k3s_kubeconfig_dest: "{{ lookup('env', 'HOME') }}/.kube/{{ k3s_kubeconfig_context }}"
+# Also merge it into k3s_kubeconfig_main and make it the current context.
+k3s_kubeconfig_merge: false
+k3s_kubeconfig_main: "{{ lookup('env', 'HOME') }}/.kube/config"
+
+# Node tuning for log tailers (Grafana Alloy, Promtail) that otherwise fail with
+# "failed to create fsnotify watcher: too many open files". Set only the keys you
+# want to change: the role merges k3s_tuning onto k3s_tuning_defaults.
 k3s_tuning: {}
-
 k3s_tuning_defaults:
   enabled: true
-
-  # Per-process open file descriptor limit for k3s/k3s-agent services (propagates to container runtime processes).
-  # Choose a value that matches your host capabilities; 1048576 is commonly used.
+  # Per-process open file limit for the k3s service and the containers it starts.
   nofile_limit: 1048576
-
-  # inotify limits (host kernel). These are frequently the real bottleneck for per-pod log file watching.
   inotify_max_user_watches: 1048576
   inotify_max_user_instances: 32768
   inotify_max_queued_events: 32768
-
-  # System-wide max open files.
   fs_file_max: 2097152
-
-  # Shutdown timeout for k3s/k3s-agent services (in seconds).
-  # Reduces long shutdown times caused by containerd waiting for containers to stop.
-  # Default systemd timeout is 90s; setting to 30s speeds up shutdown while still allowing graceful termination.
+  # Seconds systemd waits for k3s to stop (its default is 90).
   shutdown_timeout_sec: 18
-
-  # Optional extra host sysctls, e.g. for kgateway hostNetwork on ports 80/443.
+  # Further sysctls. Ones this kernel does not have are skipped.
   extra_sysctls: {}

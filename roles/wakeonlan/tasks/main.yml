@@ -1,11 +1,13 @@
-- name: RedHat Tasks
+---
+- name: Enable Wake-on-LAN on Fedora and RedHat
   ansible.builtin.include_tasks: redhat.yml
-  when: ansible_facts['os_family'] == 'RedHat' and wakeonlan | default(false)
+  when:
+    - wakeonlan | default(false) | bool
+    - ansible_facts['os_family'] == 'RedHat'
 
-- name: Debian Tasks
-  ansible.builtin.include_tasks: debian.yml
-  when: ansible_facts['os_family'] == 'Debian' and wakeonlan | default(false)
-
-- name: Darwin Tasks
-  ansible.builtin.include_tasks: darwin.yml
-  when: ansible_facts['os_family'] == 'Darwin' and wakeonlan | default(false)
+- name: Report unsupported platforms
+  ansible.builtin.debug:
+    msg: The wakeonlan role only supports Fedora and RedHat. Nothing was changed.
+  when:
+    - wakeonlan | default(false) | bool
+    - ansible_facts['os_family'] != 'RedHat'

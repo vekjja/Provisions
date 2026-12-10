@@ -1,0 +1,52 @@
+---
+# dev-node-0: single-node K3s on EC2 (t3.medium, Ubuntu, us-east-1).
+# Instance and security groups come from the condensation CDK stack "dev-node-0".
+# The Elastic IP is stable across stop/start, so it is safe to pin here.
+ansible_user: ubuntu
+ansible_ssh_private_key_file: ~/.ssh/AWSKey
+ansible_ssh_extra_args: -o IdentitiesOnly=yes
+
+dev_node_public_ip: 34.231.82.228
+
+hostname: dev-node-0
+
+packages:
+  - kubectx
+
+files:
+  user:
+    - { src: dotfiles/.vimrc, dest: ~/.vimrc }
+    - { src: dotfiles/.zshrc-linux, dest: ~/.zshrc }
+    - { src: dotfiles/.zshrc-common, dest: ~/.zshrc-common }
+    - { src: themes/oh-my-posh/kev.omp.json, dest: ~/.kev.omp.json }
+
+# The AWS security groups are the outer firewall; UFW mirrors them on the host.
+firewall_rules:
+  - { port: "22", proto: tcp, comment: SSH }
+  - { port: "80", proto: tcp, comment: HTTP }
+  - { port: "443", proto: tcp, comment: HTTPS }
+  - { port: "6443", proto: tcp, comment: Kubernetes API }
+  # K3s pod and service networks: https://docs.k3s.io/installation/requirements#inbound-rules-for-k3s-nodes
+  - { from: 10.42.0.0/16, proto: any, comment: K3s pods }
+  - { from: 10.43.0.0/16, proto: any, comment: K3s services }
+
+k3s_version: v1.37.3+k3s1
+k3s_kubeconfig_context: dev-node-0
+k3s_kubeconfig_server: "{{ inventory_hostname }}"
+k3s_kubeconfig_merge: true
+k3s_config:
+  node-name: dev-node-0
+  node-external-ip: "{{ dev_node_public_ip }}"
+  tls-san:
+    - "{{ inventory_hostname }}"
+    - "{{ dev_node_public_ip }}"
+  disable:
+    - traefik
+    - servicelb
+  prefer-bundled-bin: true
+
+k3s_tuning:
+  # kgateway runs hostNetwork proxies that bind 80/443 as non-root.
+  # This one sysctl covers IPv4 and IPv6.
+  extra_sysctls:
+    net.ipv4.ip_unprivileged_port_start: "0"

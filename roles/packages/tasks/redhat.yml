@@ -1,56 +1,55 @@
-- name: Enable kubectx COPR repository
-  ansible.builtin.command: dnf copr enable -y audron/kubectx
-  args:
-    creates: /etc/yum.repos.d/_copr:copr.fedorainfracloud.org:audron:kubectx.repo
+---
+- name: Install kubectl and kubectx
+  when: kubectl | default(false) | bool
   become: true
-  when: kubectl | default(false)
+  block:
+    - name: Enable the kubectx COPR repository
+      ansible.builtin.command: dnf copr enable -y audron/kubectx
+      args:
+        creates: /etc/yum.repos.d/_copr:copr.fedorainfracloud.org:audron:kubectx.repo
 
-- name: Install kubectl
-  ansible.builtin.package:
-    name: kubernetes1.36-client
-    state: present
-  become: true
-  when: kubectl | default(false)
-
-- name: Install kubectx
-  ansible.builtin.package:
-    name: kubectx
-    state: present
-  become: true
-  when: kubectl | default(false)
+    - name: Install kubectl and kubectx
+      ansible.builtin.dnf:
+        name:
+          - kubernetes1.36-client
+          - kubectx
+        state: present
 
 - name: Install k9s
-  ansible.builtin.package:
+  become: true
+  ansible.builtin.dnf:
     name: k9s
     state: present
-  become: true
-  when: k9s | default(false)
+  when: k9s | default(false) | bool
 
-- name: Include OpenRazer tasks
+- name: Install OpenRazer
   ansible.builtin.include_tasks: openrazer.yml
-  when: openrazer | default(false)
-
-- name: Install Fedora Workstation Repositories
-  ansible.builtin.package:
-    name: fedora-workstation-repositories
-    state: present
-    update_cache: true
-  become: true
-  when: googleChrome | default(false)
-
-- name: Enable Google Chrome repository
-  ansible.builtin.command: dnf config-manager setopt google-chrome.enabled=1
-  become: true
-  when: googleChrome | default(false)
+  when: openrazer | default(false) | bool
 
 - name: Install Google Chrome
-  ansible.builtin.package:
-    name: google-chrome-stable
-    state: present
-    update_cache: true
+  when: google_chrome | default(false) | bool
   become: true
-  when: googleChrome | default(false)
+  block:
+    - name: Install the Fedora third-party repositories
+      ansible.builtin.dnf:
+        name: fedora-workstation-repositories
+        state: present
 
-- name: Include AppImage desktop entry tasks
+    - name: Enable the Google Chrome repository
+      community.general.ini_file:
+        path: /etc/yum.repos.d/google-chrome.repo
+        section: google-chrome
+        option: enabled
+        value: "1"
+        no_extra_spaces: true
+        mode: "0644"
+
+    - name: Install Google Chrome
+      ansible.builtin.dnf:
+        name: google-chrome-stable
+        state: present
+        update_cache: true
+
+- name: Create AppImage desktop entries
   ansible.builtin.include_tasks: appimages.yml
   when: appimages is defined

@@ -1,4 +1,0 @@
-- name: Change hostname
-  ansible.builtin.hostname:
-    name: "{{ hostname }}"
-  become: true

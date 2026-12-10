@@ -1,0 +1,12 @@
+---
+profile: production
+# CI installs requirements.yml itself; lint never reaches out to Galaxy.
+offline: true
+
+exclude_paths:
+  - .ansible/
+  - .github/
+  - assets/
+  - k3s/
+  # Encrypted with ansible-vault.
+  - inventory/host_vars/*/vault.yml

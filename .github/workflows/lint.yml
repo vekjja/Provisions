@@ -1,0 +1,46 @@
+---
+name: Lint
+
+# Checks the Ansible code and the shell scripts on every pull request and on
+# pushes to dev and main. Nothing here connects to a host.
+
+on:
+  pull_request:
+  push:
+    branches: [main, dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Ansible and shell
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # --include-deps also puts ansible-playbook, ansible-galaxy and yamllint on PATH.
+      - name: Install ansible-lint
+        run: pipx install --include-deps ansible-lint
+
+      - name: Install collections
+        run: ansible-galaxy collection install -r requirements.yml
+
+      - name: yamllint
+        run: yamllint --strict .
+
+      - name: ansible-lint
+        run: ansible-lint
+
+      - name: Syntax check the playbooks
+        run: |
+          for playbook in playbooks/*.yml; do
+            ansible-playbook --syntax-check "$playbook"
+          done
+
+      - name: shellcheck
+        run: shellcheck scripts/*.sh roles/*/files/*.sh
