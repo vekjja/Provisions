@@ -1,0 +1,20 @@
+# A record home.livingroom.cloud -> this house's WAN IP, published by
+# mini-cloud's external-dns. WireGuard clients connect to it.
+#
+# It is the name for "home" now that livingroom.cloud itself points at
+# dev-node-0 on AWS. external-dns runs with --force-default-targets, so the
+# address it publishes is --default-targets in
+# k3s/helm/values/external-dns.values.yaml; the target below only says what to
+# expect.
+apiVersion: externaldns.k8s.io/v1alpha1
+kind: DNSEndpoint
+metadata:
+  name: home-livingroom-cloud-dns
+  namespace: external-dns
+spec:
+  endpoints:
+    - dnsName: home.livingroom.cloud
+      recordType: A
+      recordTTL: 300
+      targets:
+        - 174.44.96.142

@@ -51,7 +51,9 @@ k3s_tuning:
   inotify_max_user_instances: 32768
 
 wireguard:
-  server_endpoint: livingroom.cloud
+  # livingroom.cloud itself is the site, on dev-node-0 (AWS). home. is this
+  # house's WAN IP (k3s_manifests below).
+  server_endpoint: home.livingroom.cloud
   interfaces:
     - name: wg0
       address: 10.0.10.1/24
@@ -166,3 +168,10 @@ k3s_secrets:
     namespace: external-secrets
     data:
       secret-access-credentials: "{{ vault_gcp_eso_credentials }}"
+
+# Your own Kubernetes YAML, applied after the secrets. Until the vault values
+# above are added, k3s-tools cannot run here, so apply these by hand:
+#   kubectl --context mini-cloud apply -f <src>
+k3s_manifests:
+  # home.livingroom.cloud, the WireGuard endpoint (wireguard.server_endpoint).
+  - src: k3s/manifests/mini-cloud/home-livingroom-cloud-dns.yaml
