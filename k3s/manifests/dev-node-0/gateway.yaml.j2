@@ -32,6 +32,11 @@ metadata:
     cert-manager.io/cluster-issuer: cloudflare-letsencrypt-production
 spec:
   gatewayClassName: kgateway
+  # Apps add their own HTTPS listeners and certificates as ListenerSets
+  # (livingroom.cloud does), so nothing here changes for each app's hostnames.
+  allowedListeners:
+    namespaces:
+      from: All
   infrastructure:
     parametersRef:
       name: host-network

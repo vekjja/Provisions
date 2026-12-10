@@ -8,8 +8,11 @@ env:
       name: cloudflare-api-token
       key: api-token
 
+# livingroom.cloud is shared with mini-cloud (graf., plex.). The TXT registry
+# keeps each cluster to the records it created itself.
 domainFilters:
 - authriz.io
+- livingroom.cloud
 
 managedRecordTypes:
 - A

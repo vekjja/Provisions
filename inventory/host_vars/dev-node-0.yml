@@ -177,7 +177,18 @@ k3s_tools:
       - k3s/helm/values/alloy.values.yaml
 
 # App secrets, created after the tools. Same keys as a tool's `secrets`.
-k3s_secrets: []
+# An app's own settings come from its chart (livingroom.cloud reads
+# livingroom-cloud-env through its own ExternalSecret); these are the ones
+# the cluster provides.
+k3s_secrets:
+  # Pull the private images from ghcr.io. The store's ghcr-secret holds one
+  # property, .dockerconfigjson, the JSON `kubectl create secret
+  # docker-registry` writes (GitHub token with read:packages).
+  - name: ghcr-secret
+    namespaces: [livingroom-cloud]
+    type: kubernetes.io/dockerconfigjson
+    external:
+      key: ghcr-secret
 
 # Your own Kubernetes YAML, applied after the tools and secrets. Each item
 # takes one of definition (inline), src (file in this repo, .j2 is templated)
