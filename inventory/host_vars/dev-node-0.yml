@@ -3,8 +3,8 @@
 # Instance and security groups come from the condensation CDK stack "dev-node-0".
 # The DNS name is the only address kept here: the k3s role reads the public IP
 # from EC2 instance metadata.
-ansible_host: dev-node-0.livingroom.cloud
 ansible_user: ubuntu
+ansible_host: dev-node-0.livingroom.cloud
 ansible_ssh_private_key_file: ~/.ssh/AWSKey
 ansible_ssh_extra_args: -o IdentitiesOnly=yes
 
