@@ -1,0 +1,24 @@
+---
+# Inputs set in host vars (see meta/argument_specs.yml and playbooks/VARS.md):
+#   k3s_tools      Helm releases to install, in order
+#   k3s_secrets    Secrets created after the tools (from a store or the vault)
+#   k3s_manifests  Kubernetes YAML applied after every tool and secret
+
+# ClusterSecretStore used by `external` secrets that name none.
+k3s_tools_secret_store: ""
+
+# Vault values the secrets use. Checked before anything is installed, since
+# the tasks that create Secrets hide their output.
+k3s_tools_required_vars: []
+
+# Helm CLI put on the node (https://github.com/helm/helm/releases).
+k3s_tools_helm_version: v4.3.3
+
+# Everything runs on the node, as root, against the admin kubeconfig.
+k3s_tools_kubeconfig: /etc/rancher/k3s/k3s.yaml
+
+# values_files, manifest src and chart_path are relative to this checkout.
+k3s_tools_repo_dir: "{{ playbook_dir }}/.."
+
+# Where local charts (chart_path) are copied on the node.
+k3s_tools_chart_dir: /var/lib/k3s-tools/charts

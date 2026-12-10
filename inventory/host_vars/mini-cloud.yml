@@ -115,3 +115,54 @@ smb_shares:
   - name: series
     path: /mnt/ssd/series
     comment: Series share
+
+# ---------------------------------------------------------------------------
+# Kubernetes Secrets (roles/k3s_tools). mini-cloud is a local cluster, so the
+# values are Ansible Vault values (`data:` / `registry:`), encrypted with
+# ./vault_password. Its charts still come from the k3s/ scripts; these were
+# made by hand with kubectl before.
+#
+# Add each value once (paste, then Ctrl-D twice):
+#   ansible-vault encrypt_string --stdin-name vault_cloudflare_api_token >> inventory/host_vars/mini-cloud.yml
+#
+# Not listed: grafana-admin-credentials, livingroom-cloud-env and
+# torch-cloud-env still sync from GCP Secret Manager through External Secrets.
+# ---------------------------------------------------------------------------
+k3s_tools_required_vars:
+  - vault_cloudflare_api_token
+  - vault_ghcr_token
+  - vault_oauth2_hmac_secret
+  - vault_livingroom_cloud_relay_secret
+  - vault_gcp_eso_credentials
+
+k3s_secrets:
+  # Cloudflare token with DNS edit on livingroom.cloud: Let's Encrypt DNS-01
+  # challenges and external-dns records.
+  - name: cloudflare-api-token
+    namespaces: [cert-manager, external-dns]
+    data:
+      api-token: "{{ vault_cloudflare_api_token }}"
+
+  # Pull images from ghcr.io (GitHub token with read:packages).
+  - name: ghcr-secret
+    namespaces: [default, espwifi-io, kube-system, livingroom-cloud, torch-cloud]
+    registry:
+      server: ghcr.io
+      username: vekjja
+      password: "{{ vault_ghcr_token }}"
+
+  - name: oauth2-hmac-secret
+    namespace: kgateway-system
+    data:
+      hmac-secret: "{{ vault_oauth2_hmac_secret }}"
+
+  - name: livingroom-cloud-relay
+    namespace: livingroom-cloud
+    data:
+      RELAY_SECRET: "{{ vault_livingroom_cloud_relay_secret }}"
+
+  # Service account key External Secrets uses to read GCP Secret Manager.
+  - name: gcp-secret-manager-credentials
+    namespace: external-secrets
+    data:
+      secret-access-credentials: "{{ vault_gcp_eso_credentials }}"

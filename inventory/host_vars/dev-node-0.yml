@@ -47,3 +47,156 @@ k3s_tuning:
   # This one sysctl covers IPv4 and IPv6.
   extra_sysctls:
     net.ipv4.ip_unprivileged_port_start: "0"
+
+# ---------------------------------------------------------------------------
+# Cluster tools (roles/k3s_tools). Installed in this order; every key is
+# explicit. Values files live in k3s/helm/values/, manifests in k3s/manifests/.
+# k3s_node_external_ip is the IP the k3s role found in EC2 metadata.
+#
+# Secrets: every secret comes from AWS Secrets Manager (us-east-1) through
+# External Secrets (`external:`). The one exception is the AWS key ESO itself
+# uses to read Secrets Manager, which has to exist first: it is an Ansible
+# Vault value (`data:`). Copy it in from Secrets Manager with:
+#   aws secretsmanager get-secret-value --secret-id external-secrets/credentials \
+#     --query SecretString --output text | jq -j .accessKeyId \
+#     | ansible-vault encrypt_string --stdin-name vault_eso_aws_access_key_id >> inventory/host_vars/dev-node-0.yml
+#   (again with .secretAccessKey and vault_eso_aws_secret_access_key)
+# ---------------------------------------------------------------------------
+k3s_tools_required_vars:
+  - vault_eso_aws_access_key_id
+  - vault_eso_aws_secret_access_key
+
+k3s_tools_secret_store: aws-secrets-manager
+
+k3s_tools:
+  # First: everything else reads its secrets through it.
+  - name: external-secrets
+    namespace: external-secrets
+    repo: https://charts.external-secrets.io
+    chart: external-secrets
+    version: 2.15.0
+    values:
+      installCRDs: true
+    secrets:
+      - name: aws-secrets-manager-credentials
+        data:
+          access-key-id: "{{ vault_eso_aws_access_key_id }}"
+          secret-access-key: "{{ vault_eso_aws_secret_access_key }}"
+    manifests:
+      # Ready only once ESO has logged in to Secrets Manager with the key above.
+      - src: k3s/manifests/external-secrets/aws-cluster-secret-store.yaml
+        wait_condition:
+          type: Ready
+          status: "True"
+
+  - name: cert-manager
+    namespace: cert-manager
+    repo: https://charts.jetstack.io
+    chart: cert-manager
+    version: v1.21.3
+    values:
+      crds:
+        enabled: true
+      config:
+        enableGatewayAPI: true
+    secrets:
+      - name: cloudflare-api-token
+        external:
+          key: cloudflare-api-token
+          properties:
+            api-token: api-token
+    manifests:
+      - src: k3s/manifests/cert-manager/cloudflare-cluster-issuer.yaml
+
+  - name: ext-dns
+    namespace: external-dns
+    repo: https://kubernetes-sigs.github.io/external-dns/
+    chart: external-dns
+    version: 1.24.0
+    values_files:
+      - k3s/helm/values/external-dns.dev-node-0.values.yaml
+    values:
+      # The gateway proxy is on the host network behind a ClusterIP service,
+      # so publish the node's IP rather than the service's.
+      extraArgs:
+        - "--default-targets={{ k3s_node_external_ip }}"
+        - --force-default-targets
+    secrets:
+      - name: cloudflare-api-token
+        external:
+          key: cloudflare-api-token
+          properties:
+            api-token: api-token
+    manifests:
+      - src: k3s/manifests/dev-node-0/example-authriz-io-dns.yaml.j2
+
+  # Gateway API CRDs come with K3s itself (v1.7, kube-system/gateway-api-crd).
+  - name: kgateway-crds
+    namespace: kgateway-system
+    chart: oci://cr.kgateway.dev/kgateway-dev/charts/kgateway-crds
+    version: v2.5.2
+
+  - name: kgateway
+    namespace: kgateway-system
+    chart: oci://cr.kgateway.dev/kgateway-dev/charts/kgateway
+    version: v2.5.2
+    values_files:
+      - k3s/helm/values/kgateway.values.yaml
+    manifests:
+      - src: k3s/manifests/dev-node-0/gateway.yaml.j2
+
+  - name: grafana
+    namespace: observability
+    repo: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    version: 94.7.1
+    values_files:
+      - k3s/helm/values/grafana.dev-node-0.values.yaml
+    secrets:
+      - name: grafana-admin-credentials
+        external:
+          key: grafana-env
+          properties:
+            admin-user: admin-user
+            admin-password: admin-password
+
+  - name: loki
+    namespace: observability
+    repo: https://grafana.github.io/helm-charts
+    chart: loki
+    version: 7.7.0
+    values_files:
+      - k3s/helm/values/loki.values.yaml
+
+  - name: alloy
+    namespace: observability
+    repo: https://grafana.github.io/helm-charts
+    chart: alloy
+    version: 1.16.1
+    values_files:
+      - k3s/helm/values/alloy.values.yaml
+
+# App secrets, created after the tools. Same keys as a tool's `secrets`.
+k3s_secrets: []
+
+# Your own Kubernetes YAML, applied after the tools and secrets. Each item
+# takes one of definition (inline), src (file in this repo, .j2 is templated)
+# or url.
+k3s_manifests: []
+
+# Vaulted AWS credentials for External Secrets Operator to read Secrets Manager.
+vault_eso_aws_access_key_id: !vault |
+          $ANSIBLE_VAULT;1.1;AES256
+          30383732326635386633303934653034306231626139653966353536613937393534383834353462
+          6336653061663938386634313432316432356437316136360a373962386565623435643238343330
+          62626563653532326132333836313961336632646237363162333738363865303661613066646161
+          3334333031326232630a303962336536326238353161623466356639313231633232316365353562
+          31303764656130366337613934396166626133366239613263616462306262653632
+vault_eso_aws_secret_access_key: !vault |
+          $ANSIBLE_VAULT;1.1;AES256
+          30666164383366376662386436323138303063386637393038353335633439373433393636386165
+          3136613939646337613738633636336230393331313235620a396333316363386235393432353530
+          37343533333039353038646662386534623866383663303535646463396264643263333433303335
+          6636656339363433350a636138613033393164326364306362376530363030383862626430343337
+          36393332343935336334326532653064643761363438633339666235643365343061396238643861
+          6533333533656138306237636439656462633265363763383263

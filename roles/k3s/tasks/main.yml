@@ -11,6 +11,11 @@
   ansible.builtin.set_fact:
     k3s_tuning_effective: "{{ k3s_tuning_defaults | combine(k3s_tuning) }}"
 
+# Tagged always so `--tags k3s-tools` runs still know the node's IP.
+- name: Find the node's external IP
+  ansible.builtin.import_tasks: public_ip.yml
+  tags: [always]
+
 - name: Tune the host
   ansible.builtin.import_tasks: tuning.yml
   when: k3s_tuning_effective.enabled | bool

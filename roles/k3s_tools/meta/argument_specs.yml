@@ -1,0 +1,195 @@
+---
+argument_specs:
+  main:
+    short_description: Install Helm charts and apply Kubernetes YAML on a K3s node.
+    description:
+      - Runs on the node against the K3s admin kubeconfig, so the machine running Ansible needs no kubectl, Helm or Python Kubernetes client.
+      - Installs the Helm CLI and the Python Kubernetes client on the node.
+      - Installs each entry of k3s_tools in order, then applies k3s_manifests.
+    options:
+      k3s_tools:
+        type: list
+        elements: dict
+        default: []
+        description: Helm releases, installed in order.
+        options:
+          name:
+            type: str
+            required: true
+            description: Release name.
+          namespace:
+            type: str
+            description: Namespace of the release, created if missing. Also the default namespace of its manifests.
+          chart:
+            type: str
+            description: Chart name in repo, or an oci:// reference. Omit for an entry that only applies manifests.
+          repo:
+            type: str
+            description: Helm repository URL. Not used for oci:// charts or chart_path.
+          chart_path:
+            type: str
+            description: Local chart directory in this repo, copied to the node. Use instead of chart.
+          version:
+            type: str
+            description: Chart version. Pin it, or every run may upgrade.
+          values:
+            type: dict
+            default: {}
+            description: Inline values, merged over values_files.
+          values_files:
+            type: list
+            elements: str
+            default: []
+            description: Values files in this repo, merged in order.
+          wait:
+            type: bool
+            default: true
+            description: Wait until the release's resources are ready.
+          timeout:
+            type: str
+            default: 10m
+            description: How long to wait.
+          state:
+            type: str
+            default: present
+            choices: [present, absent]
+            description: absent uninstalls the release.
+          secrets:
+            type: list
+            elements: dict
+            default: []
+            description: Secrets created before the chart. Same keys as k3s_secrets.
+          pre_manifests:
+            type: list
+            elements: dict
+            default: []
+            description: Manifests applied before the chart, e.g. the Secrets it reads. Same keys as k3s_manifests.
+          manifests:
+            type: list
+            elements: dict
+            default: []
+            description: Manifests applied after the chart, e.g. custom resources its CRDs define. Same keys as k3s_manifests.
+      k3s_secrets:
+        type: list
+        elements: dict
+        default: []
+        description: Secrets created after all tools, each from exactly one of external, data or registry.
+        options:
+          name:
+            type: str
+            required: true
+            description: Name of the Kubernetes Secret.
+          namespace:
+            type: str
+            description: Namespace of the Secret. Tool secrets default to the tool's namespace.
+          namespaces:
+            type: list
+            elements: str
+            description: Create the same Secret in each of these namespaces instead.
+          type:
+            type: str
+            description: Secret type. Default Opaque, or kubernetes.io/dockerconfigjson for registry.
+          external:
+            type: dict
+            description: Sync the values from a secret store through External Secrets.
+            options:
+              key:
+                type: str
+                required: true
+                description: Name of the secret in the store.
+              properties:
+                type: dict
+                description: Secret key to property of the store's JSON secret. Omit to copy every property.
+              store:
+                type: str
+                description: Secret store name. Defaults to k3s_tools_secret_store.
+              store_kind:
+                type: str
+                default: ClusterSecretStore
+                choices: [ClusterSecretStore, SecretStore]
+                description: Kind of the store.
+              refresh:
+                type: str
+                default: 1h
+                description: How often External Secrets re-reads the store.
+          data:
+            type: dict
+            description: Secret keys and values, normally Ansible Vault values.
+          registry:
+            type: dict
+            description: Image registry login, written as .dockerconfigjson.
+            options:
+              server:
+                type: str
+                required: true
+                description: Registry host, e.g. ghcr.io.
+              username:
+                type: str
+                required: true
+                description: Registry user.
+              password:
+                type: str
+                required: true
+                no_log: true
+                description: Password or token, normally an Ansible Vault value.
+      k3s_manifests:
+        type: list
+        elements: dict
+        default: []
+        description: Kubernetes YAML applied after all tools.
+        options:
+          definition:
+            type: raw
+            description: Inline resource, or a list of them.
+          src:
+            type: str
+            description: File in this repo. A .j2 file is rendered with Jinja first.
+          url:
+            type: str
+            description: URL of a YAML file.
+          namespace:
+            type: str
+            description: Namespace for resources that do not set one.
+          state:
+            type: str
+            default: present
+            choices: [present, absent]
+            description: absent deletes the resources.
+          wait:
+            type: bool
+            default: false
+            description: Wait for the resources to be ready.
+          wait_condition:
+            type: dict
+            description: Condition to wait for, e.g. {type Ready, status "True"}. Implies wait.
+          wait_timeout:
+            type: int
+            default: 120
+            description: Seconds to wait.
+          no_log:
+            type: bool
+            description: Hide the resources from Ansible's output. On by default for an inline Secret.
+      k3s_tools_secret_store:
+        type: str
+        default: ""
+        description: ClusterSecretStore for external secrets that name none.
+      k3s_tools_required_vars:
+        type: list
+        elements: str
+        default: []
+        description: Vars that must be defined before anything is installed, e.g. vault values the Secrets use.
+      k3s_tools_helm_version:
+        type: str
+        default: v4.3.3
+        description: Helm CLI release installed on the node.
+      k3s_tools_kubeconfig:
+        type: str
+        default: /etc/rancher/k3s/k3s.yaml
+        description: Kubeconfig on the node.
+      k3s_tools_repo_dir:
+        type: str
+        description: Root of this checkout. values_files, src and chart_path are relative to it.
+      k3s_tools_chart_dir:
+        type: str
+        default: /var/lib/k3s-tools/charts
+        description: Where local charts are copied on the node.

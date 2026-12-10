@@ -15,9 +15,9 @@
 # https://external-secrets.io/latest/introduction/getting-started/
 #
 # AWS prerequisites (managed in condensation/stacks/Dev.ts):
-#   - IAM user: dev-external-secrets
+#   - IAM user: external-secrets
 #   - Policy: dev-infra-ExternalSecretsAccess (Secrets Manager read)
-#   - Access key + credentials secret: dev-external-secrets/credentials
+#   - Access key + credentials secret: external-secrets/credentials
 # Deploy CDK before running this script.
 
 
@@ -31,7 +31,7 @@ helm upgrade --install external-secrets external-secrets/external-secrets \
 
 
 # AWS credentials for External Secrets Operator (separate from AWS CLI env vars)
-EXTERNAL_SECRETS_CREDENTIALS_SECRET="dev-external-secrets/credentials"
+EXTERNAL_SECRETS_CREDENTIALS_SECRET="external-secrets/credentials"
 
 if [[ -z "${ESO_ACCESS_KEY_ID:-}" || -z "${ESO_SECRET_ACCESS_KEY:-}" ]]; then
   echo "Fetching credentials from Secrets Manager (${EXTERNAL_SECRETS_CREDENTIALS_SECRET})..."

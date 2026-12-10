@@ -303,6 +303,98 @@ k3s_tuning:
     net.ipv4.ip_unprivileged_port_start: "0"
 ```
 
+### 🧰 `k3s_tools`, `k3s_secrets`, `k3s_manifests` (Helm charts, Secrets, Kubernetes YAML)
+
+Used by: `roles/k3s_tools` (validated by `roles/k3s_tools/meta/argument_specs.yml`)  
+Applies to: hosts in the `k3s` group. Tag: `k3s-tools`.
+
+Runs **on the node** as root against `/etc/rancher/k3s/k3s.yaml`. It installs Helm and the Python Kubernetes client there, so your machine needs nothing extra. Tools install **in list order**, each one fully explicit:
+
+```yaml
+k3s_tools:
+  - name: cert-manager                 # Helm release name
+    namespace: cert-manager            # created if missing; default for its manifests
+    repo: https://charts.jetstack.io   # omit for oci:// charts
+    chart: cert-manager                # or oci://..., or chart_path: k3s/helm/charts/plex
+    version: v1.21.3                   # pin it, or runs may upgrade
+    values_files:                      # repo-relative, merged in order
+      - k3s/helm/values/cert-manager.yaml
+    values:                            # merged over values_files (Jinja allowed)
+      crds: {enabled: true}
+    secrets:                           # created before the chart (see Secrets below)
+      - name: cloudflare-api-token
+        external: {key: cloudflare-api-token, properties: {api-token: api-token}}
+    pre_manifests:                     # applied before the chart
+      - src: k3s/manifests/...
+    manifests:                         # applied after the chart (resources of its CRDs)
+      - src: k3s/manifests/cert-manager/cloudflare-cluster-issuer.yaml
+    # wait: true   timeout: 10m   state: present|absent
+
+k3s_secrets: []                        # app Secrets, created after the tools
+
+k3s_manifests:                         # your own YAML, applied last
+  - src: k3s/manifests/dev-node-0/app.yaml.j2   # .j2 files are rendered with Jinja
+  - url: https://example.com/crds.yaml
+  - definition: {apiVersion: v1, kind: Namespace, metadata: {name: apps}}
+    # namespace, state: present|absent, wait, no_log
+
+k3s_tools_required_vars:               # vault values, checked before anything is installed
+  - vault_eso_aws_access_key_id
+```
+
+#### 🔑 Secrets
+
+Each entry of a tool's `secrets` or of `k3s_secrets` names a Kubernetes Secret and exactly one source:
+
+```yaml
+# Cloud clusters: from a secret store through External Secrets (an ExternalSecret
+# is created, and the run waits until ESO has synced it)
+- name: grafana-admin-credentials
+  namespace: observability           # tool secrets default to the tool's namespace
+  external:
+    key: grafana-env                 # secret name in the store
+    properties:                      # Secret key: JSON property. Omit to copy every property.
+      admin-user: admin-user
+      admin-password: admin-password
+    # store: aws-secrets-manager     # default k3s_tools_secret_store
+    # refresh: 1h
+
+# Local clusters (and ESO's own store login): Ansible Vault values
+- name: oauth2-hmac-secret
+  namespace: kgateway-system
+  data:
+    hmac-secret: "{{ vault_oauth2_hmac_secret }}"
+
+# Image pull secrets, written as .dockerconfigjson (same JSON kubectl writes)
+- name: ghcr-secret
+  namespaces: [default, livingroom-cloud]   # same Secret in several namespaces
+  registry: {server: ghcr.io, username: vekjja, password: "{{ vault_ghcr_token }}"}
+```
+
+The policy in this repo:
+- **dev-node-0 (AWS)**: everything from **AWS Secrets Manager** (`k3s_tools_secret_store: aws-secrets-manager`). The only vault values are the IAM key ESO uses to read Secrets Manager, which must exist before ESO can read anything.
+- **mini-cloud and other local clusters**: **Ansible Vault** values (`data:` / `registry:`), encrypted with `./vault_password`.
+
+Add a vault value with `ansible-vault encrypt_string --stdin-name vault_<name> >> inventory/host_vars/<host>.yml` and list it in `k3s_tools_required_vars`. Values never appear in Ansible's output, even when a task fails.
+
+How it behaves:
+- Manifests use server-side apply, so large CRDs work and re-runs only report real changes.
+- Templates can use `k3s_node_external_ip`, which the `k3s` role reads from EC2 metadata (or the default route elsewhere).
+- Use `secrets:` / `k3s_secrets` for Secrets rather than manifests. An inline `Secret` manifest is still hidden from output; set `no_log: true` on other manifests that carry secret values.
+- A manifest can wait for a condition: `wait_condition: {type: Ready, status: "True"}`.
+- The role does nothing on a host that defines none of `k3s_tools`, `k3s_secrets` or `k3s_manifests`.
+- K3s ships the Gateway API CRDs itself (`kube-system/gateway-api-crd`). Don't apply another copy over them.
+- Run only the tools: `ansible-playbook playbooks/provision.yml --limit dev-node-0 --tags k3s-tools`.
+
+| Var | Default |
+| --- | --- |
+| `k3s_tools` | `[]` |
+| `k3s_manifests` | `[]` |
+| `k3s_secrets` | `[]` |
+| `k3s_tools_secret_store` | `""` |
+| `k3s_tools_required_vars` | `[]` |
+| `k3s_tools_helm_version` | `v4.3.3` |
+
 ### 🔐 `wireguard` (WireGuard server + client configs)
 
 Used by: `roles/wireguard/tasks/debian.yml` + templates  

@@ -28,44 +28,6 @@
       {{ k3s_version if k3s_version | length > 0
          else (k3s_installed_version.stdout | default('') | regex_search('v[0-9]+[.][0-9]+[.][0-9]+[+]k3s[0-9]+') or '') }}
 
-- name: Look up the public IP from EC2 instance metadata
-  when:
-    - k3s_detect_public_ip | bool
-    - ansible_facts['system_vendor'] == 'Amazon EC2'
-  block:
-    - name: Get an instance metadata token
-      ansible.builtin.uri:
-        url: http://169.254.169.254/latest/api/token
-        method: PUT
-        headers:
-          X-aws-ec2-metadata-token-ttl-seconds: "60"
-        return_content: true
-        timeout: 5
-      register: k3s_imds_token
-      check_mode: false
-
-    - name: Read the public IPv4 address
-      ansible.builtin.uri:
-        url: http://169.254.169.254/latest/meta-data/public-ipv4
-        headers:
-          X-aws-ec2-metadata-token: "{{ k3s_imds_token.content }}"
-        return_content: true
-        timeout: 5
-      register: k3s_imds_public_ip
-      check_mode: false
-
-    # The public IP is NATed and never on an interface, so K3s cannot find it
-    # alone. Tell it, and put it in the API certificate. Set either key in
-    # k3s_config to override.
-    - name: Add the public IP to the K3s config
-      ansible.builtin.set_fact:
-        k3s_config: >-
-          {{ {'node-external-ip': k3s_public_ip}
-             | combine(k3s_config)
-             | combine({'tls-san': ((k3s_config['tls-san'] | default([])) + [k3s_public_ip]) | unique}) }}
-      vars:
-        k3s_public_ip: "{{ k3s_imds_public_ip.content | trim }}"
-
 - name: Create the K3s config directory
   become: true
   ansible.builtin.file:

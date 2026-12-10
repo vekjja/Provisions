@@ -1269,7 +1269,7 @@
       "hideTimepicker": false,
       "fiscalYearStartMonth": 0
     },
-    "title": "Mini Cloud Dashboard",
+    "title": "Cloud Dashboard",
     "variables": [
       {
         "kind": "QueryVariable",
