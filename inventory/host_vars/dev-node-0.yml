@@ -1,12 +1,12 @@
 ---
 # dev-node-0: single-node K3s on EC2 (t3.medium, Ubuntu, us-east-1).
 # Instance and security groups come from the condensation CDK stack "dev-node-0".
-# The Elastic IP is stable across stop/start, so it is safe to pin here.
+# The DNS name is the only address kept here: the k3s role reads the public IP
+# from EC2 instance metadata.
+ansible_host: dev-node-0.livingroom.cloud
 ansible_user: ubuntu
 ansible_ssh_private_key_file: ~/.ssh/AWSKey
 ansible_ssh_extra_args: -o IdentitiesOnly=yes
-
-dev_node_public_ip: 34.231.82.228
 
 hostname: dev-node-0
 
@@ -30,16 +30,13 @@ firewall_rules:
   - { from: 10.42.0.0/16, proto: any, comment: K3s pods }
   - { from: 10.43.0.0/16, proto: any, comment: K3s services }
 
+# The kubeconfig context is "dev-node-0" and points at ansible_host.
 k3s_version: v1.37.3+k3s1
-k3s_kubeconfig_context: dev-node-0
-k3s_kubeconfig_server: "{{ inventory_hostname }}"
 k3s_kubeconfig_merge: true
 k3s_config:
   node-name: dev-node-0
-  node-external-ip: "{{ dev_node_public_ip }}"
   tls-san:
-    - "{{ inventory_hostname }}"
-    - "{{ dev_node_public_ip }}"
+    - "{{ ansible_host }}"
   disable:
     - traefik
     - servicelb

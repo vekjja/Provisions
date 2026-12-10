@@ -1,14 +1,14 @@
 # 📚 Playbooks
 
 This directory contains the **entrypoint playbooks**. Their vars live with the inventory in `inventory/group_vars/` and `inventory/host_vars/`. They provision:
-- **🧑‍💻 Local workstations** (the `local` inventory group)
+- **💻 Local workstations** (the `local` inventory group)
 - **🛰️ Remote hosts** (the `remote` inventory group)
 
 > Tip: You can run these playbooks directly with `ansible-playbook`, or use the bootstrap wrapper `./scripts/provision.sh` (recommended for fresh machines).
 
 ## 🗺️ What runs what
 
-- **🧑‍💻 Local**: `provision-local.yml` → targets `hosts: local`
+- **💻 Local**: `provision-local.yml` → targets `hosts: local`
 - **🛰️ Remote**: `provision.yml` → base, storage and network plays on `remote`, then the `k3s` role on the `k3s` group
 
 Inventory groups live in `inventory/hosts.yml`.
@@ -17,7 +17,7 @@ Inventory groups live in `inventory/hosts.yml`.
 
 Run from the repo root (so `ansible.cfg` and relative paths resolve correctly):
 
-### 🧑‍💻 Local workstation
+### 💻 Local workstation
 
 Every `[local]` host connects locally, so always limit to this machine:
 
@@ -34,18 +34,17 @@ ansible-playbook playbooks/provision-local.yml --limit macbook --tags files
 
 ### 🛰️ Remote host
 
-Install the collections once, and export the vault password if the host has vaulted vars (only `mini-cloud` does):
+Install the collections once, and put the vault password in `./vault_password` (gitignored; `ansible.cfg` reads it). Only `mini-cloud`'s Samba password is vaulted.
 
 ```bash
 ansible-galaxy collection install -r requirements.yml
-export ANSIBLE_VAULT_PASSWORD_FILE=.ansible/vault_password   # gitignored
 ```
 
 Always limit to one host:
 
 ```bash
 ansible-playbook playbooks/provision.yml --limit mini-cloud
-ansible-playbook playbooks/provision.yml --limit dev-node-0.livingroom.cloud
+ansible-playbook playbooks/provision.yml --limit dev-node-0
 ```
 
 Hosts with passwordless sudo (EC2) still get a `BECOME password` prompt; press Enter.
@@ -55,7 +54,7 @@ Run only one remote role via tags:
 ```bash
 ansible-playbook playbooks/provision.yml --limit mini-cloud --tags k3s
 ansible-playbook playbooks/provision.yml --limit mini-cloud --tags wireguard
-ansible-playbook playbooks/provision.yml --limit dev-node-0.livingroom.cloud --tags kubeconfig
+ansible-playbook playbooks/provision.yml --limit dev-node-0 --tags kubeconfig
 ```
 
 ### 🧪 Safe/preview modes
@@ -85,7 +84,7 @@ It defaults to **local** and limits to the host whose inventory name matches `ho
 - `-r`: remote mode (`playbooks/provision.yml`); `-n` is required
 - `-l`: local mode (the default)
 
-It also installs the collections in `requirements.yml`, and uses `.ansible/vault_password` when present (needed for `mini-cloud`, whose `inventory/host_vars/mini-cloud/vault.yml` is encrypted).
+It also installs the collections in `requirements.yml`, and uses `./vault_password` when present (needed for `mini-cloud`, whose Samba password is vaulted). Without it, other hosts still run.
 
 Examples:
 

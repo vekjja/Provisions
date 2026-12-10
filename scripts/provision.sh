@@ -16,7 +16,7 @@ Examples:
   ./scripts/provision.sh
   ./scripts/provision.sh -n GameBox -t packages
   ./scripts/provision.sh -r -n mini-cloud -t k3s
-  ./scripts/provision.sh -r -n dev-node-0.livingroom.cloud
+  ./scripts/provision.sh -r -n dev-node-0
 EOF
 }
 
@@ -191,11 +191,15 @@ fi
 echo "Installing Ansible collections from requirements.yml"
 ansible-galaxy collection install -r requirements.yml >/dev/null
 
-# Only host_vars/mini-cloud/vault.yml is encrypted. Use the password when this
-# checkout has it; hosts without vaulted vars run fine without.
-vault_file="${repo_root}/.ansible/vault_password"
-if [[ -f "$vault_file" ]]; then
-  export ANSIBLE_VAULT_PASSWORD_FILE="$vault_file"
+# ansible.cfg reads the vault password from ./vault_password (gitignored).
+# A new machine has none: give Ansible a placeholder so hosts without vaulted
+# values (everything except mini-cloud's Samba password) still run.
+if [[ ! -f "${repo_root}/vault_password" ]]; then
+  placeholder="$(mktemp)"
+  chmod 600 "$placeholder"
+  printf '%s\n' "no-vault-password" >"$placeholder"
+  export ANSIBLE_VAULT_PASSWORD_FILE="$placeholder"
+  echo "No ./vault_password. Vaulted values (mini-cloud's Samba password) cannot be decrypted."
 fi
 
 requested="$limit"

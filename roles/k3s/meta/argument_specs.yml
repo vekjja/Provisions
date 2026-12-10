@@ -23,6 +23,10 @@ argument_specs:
         type: dict
         default: {}
         description: Contents of /etc/rancher/k3s/config.yaml.
+      k3s_detect_public_ip:
+        type: bool
+        default: true
+        description: On EC2, add the instance's public IP to k3s_config as node-external-ip and a tls-san.
       k3s_admin_kubeconfig_path:
         type: str
         default: /etc/rancher/k3s/k3s.yaml

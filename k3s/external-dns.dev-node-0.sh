@@ -36,6 +36,15 @@ helm upgrade --install ext-dns external-dns/external-dns \
 
 
 # Example DNSEndpoint
+# The node's public IP, looked up from DNS so it is never hardcoded.
+# Override with NODE_IP=... if DNS is not set up yet.
+NODE_HOST="${NODE_HOST:-dev-node-0.livingroom.cloud}"
+NODE_IP="${NODE_IP:-$(dig +short "$NODE_HOST" A | tail -n1)}"
+if [[ -z "$NODE_IP" ]]; then
+  echo "Could not resolve ${NODE_HOST}. Set NODE_IP." >&2
+  exit 1
+fi
+
 cat <<EOF | kubectl apply -f -
 ---
 apiVersion: externaldns.k8s.io/v1alpha1
@@ -48,6 +57,6 @@ spec:
   - dnsName: example.authriz.io
     recordType: A
     recordTTL: 300
-    targets: [ "34.231.82.228" ]
+    targets: [ "${NODE_IP}" ]
 ---
 EOF

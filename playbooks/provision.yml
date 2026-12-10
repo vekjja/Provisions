@@ -1,11 +1,24 @@
 ---
 # Provision machines over SSH. Always limit to the host you mean:
-#   ansible-playbook playbooks/provision.yml --limit dev-node-0.livingroom.cloud
+#   ansible-playbook playbooks/provision.yml --limit dev-node-0
 # Each role only acts when the host defines its vars (see playbooks/VARS.md).
 
 - name: Base system
   hosts: remote
   gather_facts: true
+  pre_tasks:
+    # A misnamed host_vars file is silently ignored, and every role then runs
+    # with defaults (K3s without its config, no firewall). Stop instead.
+    - name: Check the host has a vars file
+      ansible.builtin.assert:
+        that: >-
+          (inventory_dir ~ '/host_vars/' ~ inventory_hostname ~ '.yml') is file
+          or (inventory_dir ~ '/host_vars/' ~ inventory_hostname) is directory
+        fail_msg: >-
+          No inventory/host_vars/{{ inventory_hostname }}.yml. The file name must match
+          the inventory name in inventory/hosts.yml exactly.
+        quiet: true
+      tags: [always]
   roles:
     - { role: packages, tags: [packages, config] }
     - { role: hostname, tags: [hostname, config] }

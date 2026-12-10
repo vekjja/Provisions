@@ -40,11 +40,11 @@ The same flags work with the one-liner (`bash -s -- -n GameBox -t packages`).
 
 ## 🛰️ Remote host provisioning
 
-Remote mode runs `playbooks/provision.yml` against one host in the `remote` group. Connection details (`ansible_host`, `ansible_user`, SSH key) are in `inventory/host_vars/<host>.yml`. Hosts with vaulted vars (`mini-cloud`) also need the gitignored password at `.ansible/vault_password`.
+Remote mode runs `playbooks/provision.yml` against one host in the `remote` group. Connection details (`ansible_host`, `ansible_user`, SSH key) are in `inventory/host_vars/<host>.yml`. Hosts with vaulted values (`mini-cloud`) also need the gitignored password in `./vault_password`.
 
 ```bash
 ./scripts/provision.sh -r -n mini-cloud
-./scripts/provision.sh -r -n dev-node-0.livingroom.cloud
+./scripts/provision.sh -r -n dev-node-0
 ```
 
 Hosts in the `k3s` group also get a K3s server, and their kubeconfig is written to `~/.kube/<context>` on your machine.

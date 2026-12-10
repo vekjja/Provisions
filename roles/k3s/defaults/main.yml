@@ -10,6 +10,10 @@ k3s_install_url: https://get.k3s.io
 # the leading dashes: https://docs.k3s.io/installation/configuration#configuration-file
 k3s_config: {}
 
+# On EC2, read the public IP from instance metadata and add it to k3s_config as
+# node-external-ip and a tls-san. A node-external-ip in k3s_config wins.
+k3s_detect_public_ip: true
+
 # Admin kubeconfig K3s writes on the node.
 k3s_admin_kubeconfig_path: /etc/rancher/k3s/k3s.yaml
 

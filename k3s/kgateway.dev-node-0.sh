@@ -55,6 +55,15 @@ spec:
       type: ClusterIP
 EOF
 
+# The node's public IP, looked up from DNS so it is never hardcoded.
+# Override with NODE_IP=... if DNS is not set up yet.
+NODE_HOST="${NODE_HOST:-dev-node-0.livingroom.cloud}"
+NODE_IP="${NODE_IP:-$(dig +short "$NODE_HOST" A | tail -n1)}"
+if [[ -z "$NODE_IP" ]]; then
+  echo "Could not resolve ${NODE_HOST}. Set NODE_IP." >&2
+  exit 1
+fi
+
 # Gateway + HTTPRoute ingress for dev-node-0 (single-node k3s, no cloud LB).
 # cert-manager requires hostname on HTTPS listeners:
 # https://cert-manager.io/docs/usage/gateway/
@@ -65,7 +74,7 @@ metadata:
   name: http-gateway
   namespace: kgateway-system
   annotations:
-    external-dns.alpha.kubernetes.io/target: "34.231.82.228"
+    external-dns.alpha.kubernetes.io/target: "${NODE_IP}"
     cert-manager.io/cluster-issuer: "cloudflare-letsencrypt-production"
 spec:
   gatewayClassName: kgateway

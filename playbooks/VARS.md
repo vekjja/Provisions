@@ -8,7 +8,7 @@ This doc is the **single source of truth** for variables used by the playbooks/r
 - **`inventory/group_vars/<group>.yml`**: defaults for one group (`local`, `remote`, `k3s`)
 - **`inventory/host_vars/<host>.yml`** (or `<host>/` with several files): per-host settings, including how to connect (`ansible_host`, `ansible_user`, `ansible_ssh_private_key_file`)
 
-Host vars win over group vars. Secrets go in an ansible-vault file next to the host's vars, e.g. `inventory/host_vars/mini-cloud/vault.yml`.
+Host vars win over group vars. Never commit a secret in plain text: this repo is public. Encrypt the value in place with `ansible-vault encrypt_string --stdin-name <var>` and paste the result into the host's vars (see `smb_user_password` in `inventory/host_vars/mini-cloud.yml`). The password lives in `./vault_password`, which is gitignored.
 
 > ✅ File names must match inventory names in `inventory/hosts.yml`.
 
@@ -249,15 +249,13 @@ Used by: `roles/k3s` (validated by `roles/k3s/meta/argument_specs.yml`)
 Applies to: hosts in the **`k3s`** inventory group (Linux with systemd)
 
 ```yaml
-# inventory/host_vars/dev-node-0.livingroom.cloud.yml
+# inventory/host_vars/dev-node-0.yml
+ansible_host: dev-node-0.livingroom.cloud
 k3s_version: v1.37.3+k3s1          # pin; empty = newest on k3s_channel, installed once
-k3s_kubeconfig_context: dev-node-0 # name in your kubeconfig
-k3s_kubeconfig_server: dev-node-0.livingroom.cloud
 k3s_kubeconfig_merge: true         # also merge into ~/.kube/config and switch to it
 k3s_config:                        # becomes /etc/rancher/k3s/config.yaml
   node-name: dev-node-0
-  node-external-ip: 34.231.82.228
-  tls-san: [dev-node-0.livingroom.cloud, 34.231.82.228]
+  tls-san: ["{{ ansible_host }}"]
   disable: [traefik, servicelb]
   prefer-bundled-bin: true
 ```
@@ -265,6 +263,7 @@ k3s_config:                        # becomes /etc/rancher/k3s/config.yaml
 How it behaves:
 - `k3s_config` keys are `k3s server` flags without the dashes ([docs](https://docs.k3s.io/installation/configuration#configuration-file)). Changing it restarts K3s.
 - The installer runs only when K3s is missing, differs from `k3s_version`, or the node was set up with command-line flags (older versions of this role). Without a pin, a reinstall keeps the installed release. Upgrade one minor version at a time by changing `k3s_version`.
+- On EC2 (`k3s_detect_public_ip`, default `true`) the role reads the instance's public IP from instance metadata and adds it as `node-external-ip` and a `tls-san`. Nothing to hardcode; a `node-external-ip` you set yourself wins.
 - `ansible_user` gets the admin kubeconfig on the node at `~/.kube/config` (`k3s_user_kubeconfig`, empty to skip).
 - On your machine, the kubeconfig lands at `~/.kube/<context>` (`k3s_kubeconfig_dest`). Run only that step with `--tags kubeconfig`.
 
@@ -273,6 +272,7 @@ How it behaves:
 | `k3s_version` | `""` |
 | `k3s_channel` | `stable` |
 | `k3s_config` | `{}` |
+| `k3s_detect_public_ip` | `true` (EC2 only) |
 | `k3s_user_kubeconfig` | `.kube/config` |
 | `k3s_kubeconfig_fetch` | `true` |
 | `k3s_kubeconfig_context` | short inventory hostname |

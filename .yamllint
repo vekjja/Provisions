@@ -6,7 +6,6 @@ ignore: |
   .git/
   assets/
   k3s/
-  inventory/host_vars/*/vault.yml
 
 rules:
   line-length:

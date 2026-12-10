@@ -16,3 +16,5 @@ inventory/group_vars/windows.yml
 gcp-eso-key.json
 
 *.pdf
+
+vault_password
