@@ -1,45 +1,32 @@
-- name: Install Common Packages
-  ansible.builtin.package:
-    name: "{{ unix_packages }}"
-    update_cache: true
-    state: present
+---
+- name: Install packages (Debian)
   become: true
-  when:
-    - unix_packages is defined
-    - ansible_facts['os_family'] != 'Darwin'
-
-- name: Install Common Packages (macOS)
-  ansible.builtin.homebrew:
-    name: "{{ unix_packages }}"
-    update_homebrew: true
+  ansible.builtin.apt:
+    name: "{{ packages_all }}"
     state: present
-  when:
-    - unix_packages is defined
-    - ansible_facts['os_family'] == 'Darwin'
-
-- name: Install Selected Packages (Mac/Linux)
-  ansible.builtin.package:
-    name: "{{ packages | default([]) }}"
     update_cache: true
-    state: present
+    cache_valid_time: 3600
+  when: ansible_facts['os_family'] == 'Debian'
+
+- name: Install packages (RedHat)
   become: true
-  when:
-    - packages is defined
-    - ansible_facts['os_family'] != 'Darwin'
-
-- name: Install Selected Packages (macOS)
-  ansible.builtin.homebrew:
-    name: "{{ packages | default([]) }}"
-    update_homebrew: true
+  ansible.builtin.dnf:
+    name: "{{ packages_all }}"
     state: present
-  when:
-    - packages is defined
-    - ansible_facts['os_family'] == 'Darwin'
+    update_cache: true
+  when: ansible_facts['os_family'] == 'RedHat'
 
-- name: Include Fedora/RedHat Tasks
+- name: Install packages (macOS)
+  community.general.homebrew:
+    name: "{{ packages_all }}"
+    state: present
+    update_homebrew: true
+  when: ansible_facts['os_family'] == 'Darwin'
+
+- name: Fedora and RedHat extras
   ansible.builtin.include_tasks: redhat.yml
   when: ansible_facts['os_family'] == 'RedHat'
 
-- name: Include Darwin Tasks
+- name: MacOS casks
   ansible.builtin.include_tasks: darwin.yml
   when: ansible_facts['os_family'] == 'Darwin'

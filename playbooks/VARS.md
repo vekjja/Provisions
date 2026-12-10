@@ -1,25 +1,22 @@
-## 🧩 Vars reference (`group_vars/` + `host_vars/`)
+## 🧩 Vars reference (`inventory/group_vars/` + `inventory/host_vars/`)
 
 This doc is the **single source of truth** for variables used by the playbooks/roles in this repo.
 
 ### 🧠 Where to put vars (and what wins)
 
-Ansible loads vars with precedence roughly like:
+- **`inventory/group_vars/all.yml`**: defaults for *every* host
+- **`inventory/group_vars/<group>.yml`**: defaults for one group (`local`, `remote`, `k3s`)
+- **`inventory/host_vars/<host>.yml`** (or `<host>/` with several files): per-host settings, including how to connect (`ansible_host`, `ansible_user`, `ansible_ssh_private_key_file`)
 
-- **`playbooks/group_vars/all.yml`**: defaults for *every* host (shared baseline)
-- **`playbooks/host_vars/<hostname>`** (or `.yml`): per-host overrides (wins over group defaults)
+Host vars win over group vars. Never commit a secret in plain text: this repo is public. Encrypt the value in place with `ansible-vault encrypt_string --stdin-name <var>` and paste the result into the host's vars (see `smb_user_password` in `inventory/host_vars/mini-cloud.yml`). The password lives in `./vault_password`, which is gitignored.
 
-Optional (not currently present, but supported by Ansible):
+> ✅ File names must match inventory names in `inventory/hosts.yml`.
 
-- **`playbooks/group_vars/local.yml`**: defaults for the `local` inventory group
-- **`playbooks/group_vars/remote.yml`**: defaults for the `remote` inventory group
+### 🏷️ Inventory groups
 
-> ✅ Hostnames must match inventory entries in `.ansible/hosts`.
-
-### 🏷️ Inventory groups used here
-
-- **`local`**: local workstation(s) (`ansible_connection=local`)
-- **`remote`**: remote machines (SSH)
+- **`local`**: workstations provisioned in place (`ansible_connection: local`)
+- **`remote`**: machines provisioned over SSH
+- **`k3s`**: single-node K3s servers (also members of `remote`). The `k3s` role runs on exactly these hosts.
 
 ---
 
@@ -27,11 +24,11 @@ Optional (not currently present, but supported by Ansible):
 
 ### 📦 `unix_packages` (baseline packages)
 
-Used by: `roles/packages/tasks/unix.yml`  
+Used by: `roles/packages`  
 Applies to: macOS + Linux (installed via the OS package manager)
 
 ```yaml
-# playbooks/group_vars/all.yml
+# inventory/group_vars/all.yml
 unix_packages:
   - git
   - curl
@@ -44,11 +41,11 @@ Notes:
 
 ### 📦 `packages` (host-specific packages)
 
-Used by: `roles/packages/tasks/unix.yml`  
+Used by: `roles/packages`  
 Applies to: macOS + Linux
 
 ```yaml
-# playbooks/host_vars/macbook
+# inventory/host_vars/macbook
 packages:
   - kubectl
   - k9s
@@ -66,7 +63,7 @@ Installs `kernel-devel` (required on Fedora to avoid `kernel-debug-devel` issues
 - **Fedora 40 and earlier**: `dnf config-manager --add-repo ...`
 
 ```yaml
-# playbooks/host_vars/GameBox.yml
+# inventory/host_vars/GameBox.yml
 openrazer: true
 ```
 
@@ -78,7 +75,7 @@ Applies to: Fedora/RedHat when `wakeonlan: true`. Debian and macOS task files ar
 Enables magic-packet Wake-on-LAN on the host's default network interface and persists it across interface up events with a NetworkManager dispatcher script. Also requires WoL enabled in BIOS/UEFI.
 
 ```yaml
-# playbooks/host_vars/GameBox.yml
+# inventory/host_vars/GameBox.yml
 wakeonlan: true
 ```
 
@@ -90,7 +87,7 @@ Applies to: Fedora/RedHat only (when `appimages` is defined)
 Scans the directory for `*.appimage` / `*.AppImage` files and creates `.desktop` entries in `~/.local/share/applications`, extracts icons into `~/.local/share/icons/appimages`, and ensures AppImages are executable. Requires FUSE (`fuse`, `fuse-libs`, `fuse3`, `fuse3-libs`).
 
 ```yaml
-# playbooks/host_vars/GameBox.yml
+# inventory/host_vars/GameBox.yml
 appimages: /mnt/ssd/X/Applications
 ```
 
@@ -105,7 +102,7 @@ Used by: `roles/packages/tasks/darwin.yml`
 Applies to: macOS only
 
 ```yaml
-# playbooks/host_vars/macbook
+# inventory/host_vars/macbook
 casks:
   - iterm2
   - google-chrome
@@ -117,7 +114,7 @@ Used by: `roles/packages/tasks/windows.yml`
 Applies to: Windows only
 
 ```yaml
-# playbooks/group_vars/all.yml (or playbooks/host_vars/<winhost>.yml)
+# inventory/group_vars/all.yml (or inventory/host_vars/<winhost>.yml)
 windows:
   packages:
     - git
@@ -127,12 +124,10 @@ windows:
 ### 🔤 `nerd_fonts` (Nerd Fonts to install)
 
 Used by:
-- Linux: `roles/nerd-fonts/tasks/unix.yml`
-- macOS: `roles/nerd-fonts/tasks/darwin.yml`
-- Windows: `roles/nerd-fonts/tasks/windows.yml`
+- `roles/nerd_fonts` (Linux, macOS, Windows). The release is `nerd_fonts_version` (default `v3.3.0`); each font downloads once per release.
 
 ```yaml
-# playbooks/group_vars/all.yml
+# inventory/group_vars/all.yml
 nerd_fonts:
   - FiraMono
   - JetBrainsMono
@@ -143,11 +138,11 @@ Notes:
 
 ### 📁 `unix_directories` (directories to ensure exist)
 
-Used by: `roles/system/tasks/unix.yml`  
+Used by: `roles/shell`  
 Applies to: macOS + Linux
 
 ```yaml
-# playbooks/group_vars/all.yml
+# inventory/group_vars/all.yml
 unix_directories:
   - ~/.history
   - ~/.config
@@ -159,7 +154,7 @@ Used by: `roles/files/tasks/main.yml`
 Applies to: macOS + Linux + Windows
 
 ```yaml
-# playbooks/host_vars/macbook
+# inventory/host_vars/macbook
 files:
   - { src: "dotfiles/.zshrc-mac", dest: "~/.zshrc" }
   - { src: "dotfiles/.zshrc-common", dest: "~/.zshrc-common" }
@@ -177,11 +172,11 @@ How it behaves:
 
 ### 🌐 `static_ip` (Debian netplan + /etc/hosts)
 
-Used by: `roles/network/tasks/debian.yml`  
+Used by: `roles/static_ip`  
 Applies to: Debian/Ubuntu hosts (netplan)
 
 ```yaml
-# playbooks/host_vars/mini-cloud.yml
+# inventory/host_vars/mini-cloud.yml
 static_ip:
   interface: enp4s0
   address: 10.0.0.10
@@ -196,12 +191,13 @@ static_ip:
 ```
 
 What it does:
-- Installs netplan, writes `/etc/netplan/99-static-ip-config.yaml`, runs `netplan apply`
-- Ensures a line for the host exists in `/etc/hosts`
+- Installs netplan, writes `/etc/netplan/99-static-ip-config.yaml` (mode `0600`), and runs `netplan apply` only when that file changes
+- Ensures a line for the address exists in `/etc/hosts`
+- The hostname itself is set by the `hostname` role from `hostname:`
 
 ### 🔥 `firewall_rules` (UFW)
 
-Used by: `roles/network/tasks/debian.yml`  
+Used by: `roles/ufw`  
 Applies to: Debian/Ubuntu with UFW
 
 ```yaml
@@ -213,14 +209,15 @@ firewall_rules:
 ```
 
 Notes:
-- When both `static_ip` and `firewall_rules` are defined, the role also adds helper rules to allow NFS from your local network.
+- Defaults: deny incoming, allow outgoing. `proto` defaults to `tcp`; use `proto: any` with `from:` to allow a whole network.
+- Rules are only added. To drop rules you removed from the list, run once with `-e ufw_reset=true` (UFW is briefly off while it resets).
 
 ### 💾 `fs_mounts` (fstab entries)
 
-Used by: `roles/fstab/tasks/main.yml`  
+Used by: `roles/fstab`  
 Applies to: primarily remote Linux
 
-Ansible manages a block at the end of `/etc/fstab` between `###### Ansible Managed Entries` and `###### END Ansible Managed`. Add or remove items in `fs_mounts` and re-run the `fstab` tag to sync.
+Ansible manages a block at the end of `/etc/fstab` between `###### Ansible Managed Entries` and `###### END Ansible Managed`. Add or remove items in `fs_mounts` and re-run the `fstab` tag to sync. `mount -a` runs when the block changes.
 
 ```yaml
 fs_mounts:
@@ -246,33 +243,52 @@ nfs_shares:
   - "/mnt/hdd/tera *(rw,no_root_squash,insecure,async,no_subtree_check,anonuid=1000,anongid=1000)"
 ```
 
-### ☸️ `k3s` (K3s install + kubeconfig fetch)
+### ☸️ K3s (`k3s_*`)
 
-Used by: `roles/k3s/tasks/unix.yml`  
-Applies to: Linux (when `k3s` is defined)
+Used by: `roles/k3s` (validated by `roles/k3s/meta/argument_specs.yml`)  
+Applies to: hosts in the **`k3s`** inventory group (Linux with systemd)
 
 ```yaml
-k3s:
-  args:
-    - --disable=traefik
-    - --tls-san 10.0.0.10
-  kubeconfig: /etc/rancher/k3s/k3s.yaml
-  local_kubeconfig: "{{ lookup('env', 'HOME') }}/.kube/mini-cloud"
+# inventory/host_vars/dev-node-0.yml
+ansible_host: dev-node-0.livingroom.cloud
+k3s_version: v1.37.3+k3s1          # pin; empty = newest on k3s_channel, installed once
+k3s_kubeconfig_merge: true         # also merge into ~/.kube/config and switch to it
+k3s_config:                        # becomes /etc/rancher/k3s/config.yaml
+  node-name: dev-node-0
+  tls-san: ["{{ ansible_host }}"]
+  disable: [traefik, servicelb]
+  prefer-bundled-bin: true
 ```
 
-Notes:
-- `args` is appended to the installer command: `/tmp/k3s.sh {{ k3s.args | join(' ') }}`
-- The `kubeconfig` tag fetches `k3s.kubeconfig.remote` to `k3s.kubeconfig.local`
+How it behaves:
+- `k3s_config` keys are `k3s server` flags without the dashes ([docs](https://docs.k3s.io/installation/configuration#configuration-file)). Changing it restarts K3s.
+- The installer runs only when K3s is missing, differs from `k3s_version`, or the node was set up with command-line flags (older versions of this role). Without a pin, a reinstall keeps the installed release. Upgrade one minor version at a time by changing `k3s_version`.
+- On EC2 (`k3s_detect_public_ip`, default `true`) the role reads the instance's public IP from instance metadata and adds it as `node-external-ip` and a `tls-san`. Nothing to hardcode; a `node-external-ip` you set yourself wins.
+- `ansible_user` gets the admin kubeconfig on the node at `~/.kube/config` (`k3s_user_kubeconfig`, empty to skip).
+- On your machine, the kubeconfig lands at `~/.kube/<context>` (`k3s_kubeconfig_dest`). Run only that step with `--tags kubeconfig`.
+
+| Var | Default |
+| --- | --- |
+| `k3s_version` | `""` |
+| `k3s_channel` | `stable` |
+| `k3s_config` | `{}` |
+| `k3s_detect_public_ip` | `true` (EC2 only) |
+| `k3s_user_kubeconfig` | `.kube/config` |
+| `k3s_kubeconfig_fetch` | `true` |
+| `k3s_kubeconfig_context` | short inventory hostname |
+| `k3s_kubeconfig_server` | `ansible_host`, else the inventory hostname (port 6443 unless given) |
+| `k3s_kubeconfig_dest` | `~/.kube/<context>` |
+| `k3s_kubeconfig_merge` | `false` |
 
 ### 🧩 `k3s_tuning` (inotify + NOFILE tuning for Kubernetes log tailing)
 
 Used by: `roles/k3s/tasks/tuning.yml`  
-Applies to: Linux/systemd hosts where `k3s` is defined
+Applies to: hosts in the `k3s` group
 
 This is primarily to prevent log agents (like **Grafana Alloy**) from spamming:
 `failed to create fsnotify watcher: too many open files`
 
-Also configures shutdown timeouts to reduce long shutdown times caused by containerd.
+Set only the keys you want to change; the role merges them onto `k3s_tuning_defaults`.
 
 ```yaml
 k3s_tuning:
@@ -282,8 +298,102 @@ k3s_tuning:
   inotify_max_user_instances: 32768
   inotify_max_queued_events: 32768
   fs_file_max: 2097152
-  shutdown_timeout_sec: 30  # Reduces containerd shutdown delays (default: 30s, systemd default: 90s)
+  shutdown_timeout_sec: 18
+  extra_sysctls:                     # skipped if this kernel lacks them
+    net.ipv4.ip_unprivileged_port_start: "0"
 ```
+
+### 🧰 `k3s_tools`, `k3s_secrets`, `k3s_manifests` (Helm charts, Secrets, Kubernetes YAML)
+
+Used by: `roles/k3s_tools` (validated by `roles/k3s_tools/meta/argument_specs.yml`)  
+Applies to: hosts in the `k3s` group. Tag: `k3s-tools`.
+
+Runs **on the node** as root against `/etc/rancher/k3s/k3s.yaml`. It installs Helm and the Python Kubernetes client there, so your machine needs nothing extra. Tools install **in list order**, each one fully explicit:
+
+```yaml
+k3s_tools:
+  - name: cert-manager                 # Helm release name
+    namespace: cert-manager            # created if missing; default for its manifests
+    repo: https://charts.jetstack.io   # omit for oci:// charts
+    chart: cert-manager                # or oci://..., or chart_path: k3s/helm/charts/plex
+    version: v1.21.3                   # pin it, or runs may upgrade
+    values_files:                      # repo-relative, merged in order
+      - k3s/helm/values/cert-manager.yaml
+    values:                            # merged over values_files (Jinja allowed)
+      crds: {enabled: true}
+    secrets:                           # created before the chart (see Secrets below)
+      - name: cloudflare-api-token
+        external: {key: cloudflare-api-token, properties: {api-token: api-token}}
+    pre_manifests:                     # applied before the chart
+      - src: k3s/manifests/...
+    manifests:                         # applied after the chart (resources of its CRDs)
+      - src: k3s/manifests/cert-manager/cloudflare-cluster-issuer.yaml
+    # wait: true   timeout: 10m   state: present|absent
+
+k3s_secrets: []                        # app Secrets, created after the tools
+
+k3s_manifests:                         # your own YAML, applied last
+  - src: k3s/manifests/dev-node-0/app.yaml.j2   # .j2 files are rendered with Jinja
+  - url: https://example.com/crds.yaml
+  - definition: {apiVersion: v1, kind: Namespace, metadata: {name: apps}}
+    # namespace, state: present|absent, wait, no_log
+
+k3s_tools_required_vars:               # vault values, checked before anything is installed
+  - vault_eso_aws_access_key_id
+```
+
+#### 🔑 Secrets
+
+Each entry of a tool's `secrets` or of `k3s_secrets` names a Kubernetes Secret and exactly one source:
+
+```yaml
+# Cloud clusters: from a secret store through External Secrets (an ExternalSecret
+# is created, and the run waits until ESO has synced it)
+- name: grafana-admin-credentials
+  namespace: observability           # tool secrets default to the tool's namespace
+  external:
+    key: grafana-env                 # secret name in the store
+    properties:                      # Secret key: JSON property. Omit to copy every property.
+      admin-user: admin-user
+      admin-password: admin-password
+    # store: aws-secrets-manager     # default k3s_tools_secret_store
+    # refresh: 1h
+
+# Local clusters (and ESO's own store login): Ansible Vault values
+- name: oauth2-hmac-secret
+  namespace: kgateway-system
+  data:
+    hmac-secret: "{{ vault_oauth2_hmac_secret }}"
+
+# Image pull secrets, written as .dockerconfigjson (same JSON kubectl writes)
+- name: ghcr-secret
+  namespaces: [default, livingroom-cloud]   # same Secret in several namespaces
+  registry: {server: ghcr.io, username: vekjja, password: "{{ vault_ghcr_token }}"}
+```
+
+The policy in this repo:
+- **dev-node-0 (AWS)**: everything from **AWS Secrets Manager** (`k3s_tools_secret_store: aws-secrets-manager`). The only vault values are the IAM key ESO uses to read Secrets Manager, which must exist before ESO can read anything.
+- **mini-cloud and other local clusters**: **Ansible Vault** values (`data:` / `registry:`), encrypted with `./vault_password`.
+
+Add a vault value with `ansible-vault encrypt_string --stdin-name vault_<name> >> inventory/host_vars/<host>.yml` and list it in `k3s_tools_required_vars`. Values never appear in Ansible's output, even when a task fails.
+
+How it behaves:
+- Manifests use server-side apply, so large CRDs work and re-runs only report real changes.
+- Templates can use `k3s_node_external_ip`, which the `k3s` role reads from EC2 metadata (or the default route elsewhere).
+- Use `secrets:` / `k3s_secrets` for Secrets rather than manifests. An inline `Secret` manifest is still hidden from output; set `no_log: true` on other manifests that carry secret values.
+- A manifest can wait for a condition: `wait_condition: {type: Ready, status: "True"}`.
+- The role does nothing on a host that defines none of `k3s_tools`, `k3s_secrets` or `k3s_manifests`.
+- K3s ships the Gateway API CRDs itself (`kube-system/gateway-api-crd`). Don't apply another copy over them.
+- Run only the tools: `ansible-playbook playbooks/provision.yml --limit dev-node-0 --tags k3s-tools`.
+
+| Var | Default |
+| --- | --- |
+| `k3s_tools` | `[]` |
+| `k3s_manifests` | `[]` |
+| `k3s_secrets` | `[]` |
+| `k3s_tools_secret_store` | `""` |
+| `k3s_tools_required_vars` | `[]` |
+| `k3s_tools_helm_version` | `v4.3.3` |
 
 ### 🔐 `wireguard` (WireGuard server + client configs)
 
@@ -319,18 +429,13 @@ Dependencies/interaction:
 
 ### 🟦 `golang`
 
-Used by: `roles/golang/tasks/main.yml` (gate)  
-Behavior varies by OS.
+Used by: `roles/golang`
 
-Current behavior:
-- The role only runs when `golang` is defined.
-- On macOS (`ansible_facts['distribution'] == 'Darwin'`): runs the mac path.
-- On Linux: runs the unix path.
+- Linux: installs the latest release from go.dev into `/usr/local/go`, only when it differs from the installed one.
+- macOS: installs `go` with Homebrew.
 
-Minimal example to enable the role:
+Enable it per host:
 
 ```yaml
 golang: true
 ```
-
-

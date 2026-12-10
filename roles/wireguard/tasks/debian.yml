@@ -1,9 +1,4 @@
-- name: Update apt cache
-  become: true
-  ansible.builtin.apt:
-    update_cache: true
-    cache_valid_time: 3600
-
+---
 - name: Install WireGuard packages
   become: true
   ansible.builtin.apt:
@@ -11,10 +6,12 @@
       - wireguard
       - wireguard-tools
     state: present
+    update_cache: true
+    cache_valid_time: 3600
 
 - name: Enable IP forwarding
   become: true
-  ansible.builtin.sysctl:
+  ansible.posix.sysctl:
     name: net.ipv4.ip_forward
     value: '1'
     state: present
@@ -68,6 +65,7 @@
     label: "{{ item.name }}"
 
 - name: Read server private keys
+  no_log: true
   become: true
   when:
     - wireguard_config.interfaces is defined
@@ -92,6 +90,7 @@
   loop: "{{ wireguard_server_public_key_sources }}"
 
 - name: Build server private key map
+  no_log: true
   when:
     - wireguard_config.interfaces is defined
     - wireguard_private_keys is defined
@@ -133,9 +132,9 @@
     - peers
   register: wireguard_client_public_keys
   changed_when: false
-  ignore_errors: true
 
 - name: Read client private keys
+  no_log: true
   become: true
   when:
     - wireguard_config.interfaces is defined
@@ -160,6 +159,7 @@
   loop: "{{ wireguard_client_public_key_sources }}"
 
 - name: Build client private key map
+  no_log: true
   when:
     - wireguard_config.interfaces is defined
     - wireguard_client_private_keys is defined
@@ -193,6 +193,7 @@
     - peers
 
 - name: Create WireGuard interface configuration
+  no_log: true
   become: true
   when: wireguard_config.interfaces is defined
   ansible.builtin.template:
@@ -205,9 +206,10 @@
   loop_control:
     label: "{{ item.name }}"
   vars:
-    wg_private_key_map: "{{ wireguard_private_key_map | default({}) }}"
-    wg_client_public_key_map: "{{ wireguard_client_public_key_map | default({}) }}"
-    wg_nat_interface: "{{ static_ip.interface | default(wireguard_default_interface.stdout | default('eth0')) }}"
+    wireguard_wg_private_key_map: "{{ wireguard_private_key_map | default({}) }}"
+    wireguard_wg_client_public_key_map: "{{ wireguard_client_public_key_map | default({}) }}"
+    wireguard_nat_interface: "{{ static_ip.interface | default(wireguard_default_interface.stdout | default('eth0')) }}"
+  notify: Restart WireGuard
 
 - name: Get list of desired client names
   when: wireguard_config.interfaces is defined
@@ -264,6 +266,7 @@
     label: "{{ item.path | basename }}"
 
 - name: Create client configuration files
+  no_log: true
   become: true
   when:
     - wireguard_config.interfaces is defined
@@ -278,11 +281,10 @@
     - "{{ wireguard_config.interfaces | default([]) }}"
     - peers
   vars:
-    peer: "{{ item.1 }}"
-    client_private_key: "{{ wireguard_client_private_key_map[item.0.name + '_' + item.1.name] | default('') }}"
-    server_public_key: "{{ wireguard_server_public_key_map[item.0.name] }}"
-    server_endpoint: "{{ wireguard_config.server_endpoint }}"
-    client_address: "{{ item.1.allowed_ips }}"
+    wireguard_client_private_key: "{{ wireguard_client_private_key_map[item.0.name + '_' + item.1.name] | default('') }}"
+    wireguard_server_public_key: "{{ wireguard_server_public_key_map[item.0.name] }}"
+    wireguard_server_endpoint: "{{ wireguard_config.server_endpoint }}"
+    wireguard_client_address: "{{ item.1.allowed_ips }}"
 
 - name: Validate WireGuard configuration syntax
   become: true
@@ -295,15 +297,14 @@
     label: "{{ item.name }}"
   register: wireguard_config_validate
   changed_when: false
-  failed_when: wireguard_config_validate.rc != 0
 
-- name: Restart WireGuard interfaces
+- name: Start WireGuard interfaces and enable them at boot
   become: true
   when: wireguard_config.interfaces is defined
-  ansible.builtin.systemd:
+  ansible.builtin.systemd_service:
     name: wg-quick@{{ item.name }}
     enabled: true
-    state: restarted
+    state: started
   loop: "{{ wireguard_config.interfaces | default([]) }}"
   loop_control:
     label: "{{ item.name }}"
@@ -330,7 +331,7 @@
   tags: get-client-configs
 
 - name: Archive WireGuard client configs
-  ansible.builtin.archive:
+  community.general.archive:
     path: "{{ wireguard_client_config_paths }}"
     dest: "{{ wireguard_client_archive_src }}"
     format: tar

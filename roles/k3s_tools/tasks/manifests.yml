@@ -1,0 +1,40 @@
+---
+# Apply a list of manifests: k3s_tools_manifest_list, with
+# k3s_tools_manifest_namespace for resources that name none.
+#
+# Each item has one of:
+#   definition  inline resource or list of resources
+#   src         file in this repo; .j2 files are rendered with Jinja first
+#   url         YAML fetched by the machine running Ansible
+
+- name: Apply manifests
+  become: true
+  kubernetes.core.k8s:
+    kubeconfig: "{{ k3s_tools_kubeconfig }}"
+    definition: >-
+      {{ item.definition if item.definition is defined
+         else (lookup('ansible.builtin.template' if item.src.endswith('.j2') else 'ansible.builtin.file',
+                      k3s_tools_repo_dir ~ '/' ~ item.src) | from_yaml_all | select | list)
+              if item.src is defined
+         else (lookup('ansible.builtin.url', item.url, split_lines=false) | from_yaml_all | select | list) }}
+    namespace: "{{ item.namespace | default(k3s_tools_manifest_namespace, true) | default(omit, true) }}"
+    state: "{{ item.state | default('present') }}"
+    # Server-side apply has no size limit (large CRDs) and takes over
+    # fields another manager set.
+    apply: "{{ item.state | default('present') == 'present' }}"
+    server_side_apply: >-
+      {{ {'field_manager': 'ansible', 'force_conflicts': true}
+         if item.state | default('present') == 'present' else omit }}
+    wait: "{{ item.wait | default(item.wait_condition is defined) }}"
+    wait_condition: "{{ item.wait_condition | default(omit) }}"
+    wait_timeout: "{{ item.wait_timeout | default(120) }}"
+  loop: "{{ k3s_tools_manifest_list }}"
+  loop_control:
+    label: >-
+      {{ item.src | default(item.url | default(
+           (item.definition.kind | default('list')) ~ '/' ~ (item.definition.metadata.name | default('')))) }}
+  # Prefer `secrets:` for Secrets. An inline Secret here is still hidden.
+  no_log: "{{ item.no_log | default((item.definition | default({})).kind | default('') == 'Secret') }}"
+  # In check mode, resources whose CRDs come from a chart that was not really
+  # installed cannot be validated.
+  ignore_errors: "{{ ansible_check_mode }}"

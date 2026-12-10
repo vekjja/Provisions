@@ -74,3 +74,4 @@ fi
 chmod +x "$desktop_file"
 touch "$stamp_file"
 rm -rf "$extract_dir"
+echo changed

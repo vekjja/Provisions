@@ -1,0 +1,18 @@
+---
+- name: Install Nerd Fonts (Linux)
+  ansible.builtin.include_tasks: linux.yml
+  when:
+    - nerd_fonts | default([]) | length > 0
+    - ansible_facts['system'] == 'Linux'
+
+- name: Install Nerd Fonts (macOS)
+  ansible.builtin.include_tasks: darwin.yml
+  when:
+    - nerd_fonts | default([]) | length > 0
+    - ansible_facts['os_family'] == 'Darwin'
+
+- name: Install Nerd Fonts (Windows)
+  ansible.builtin.include_tasks: windows.yml
+  when:
+    - nerd_fonts | default([]) | length > 0
+    - ansible_facts['os_family'] == 'Windows'

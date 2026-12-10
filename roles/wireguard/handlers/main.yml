@@ -1,0 +1,9 @@
+---
+- name: Restart WireGuard
+  become: true
+  ansible.builtin.systemd_service:
+    name: wg-quick@{{ item.name }}
+    state: restarted
+  loop: "{{ wireguard_config.interfaces | default([]) }}"
+  loop_control:
+    label: "{{ item.name }}"

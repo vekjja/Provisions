@@ -1,0 +1,28 @@
+---
+- name: Add the static address to /etc/hosts
+  become: true
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^\s*{{ static_ip.address | regex_escape }}\s+'
+    line: "{{ static_ip.address }} {{ static_ip.hostname | default(ansible_facts['hostname']) }}"
+    backup: true
+
+- name: Install netplan
+  become: true
+  ansible.builtin.apt:
+    name: netplan.io
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Write the static address netplan config
+  become: true
+  ansible.builtin.template:
+    src: 99-static-ip-config.yaml.j2
+    dest: /etc/netplan/99-static-ip-config.yaml
+    owner: root
+    group: root
+    # netplan warns about configs other users can read.
+    mode: "0600"
+    backup: true
+  notify: Apply netplan

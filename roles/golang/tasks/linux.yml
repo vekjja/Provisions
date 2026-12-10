@@ -1,0 +1,45 @@
+---
+- name: Look up the latest Go release
+  ansible.builtin.uri:
+    url: https://go.dev/VERSION?m=text
+    return_content: true
+  register: golang_latest
+  check_mode: false
+
+- name: Read the installed Go release
+  ansible.builtin.slurp:
+    src: /usr/local/go/VERSION
+  register: golang_installed
+  failed_when: false
+
+- name: Install the latest Go release
+  when: (golang_installed.content | default('') | b64decode).splitlines()[:1] != [golang_version]
+  become: true
+  vars:
+    golang_version: "{{ golang_latest.content.splitlines()[0] }}"
+    golang_arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64', 'armv7l': 'armv6l', 'armv6l': 'armv6l'}[ansible_facts['architecture']] }}"
+    golang_archive: "/tmp/{{ golang_version }}.linux-{{ golang_arch }}.tar.gz"
+  block:
+    - name: Download Go
+      ansible.builtin.get_url:
+        url: "https://go.dev/dl/{{ golang_archive | basename }}"
+        dest: "{{ golang_archive }}"
+        mode: "0644"
+
+    # Go's install docs: extracting over an old tree leaves stale files.
+    - name: Remove the previous Go install
+      ansible.builtin.file:
+        path: /usr/local/go
+        state: absent
+
+    - name: Extract Go into /usr/local
+      ansible.builtin.unarchive:
+        src: "{{ golang_archive }}"
+        dest: /usr/local
+        remote_src: true
+
+  always:
+    - name: Remove the Go archive
+      ansible.builtin.file:
+        path: "{{ golang_archive }}"
+        state: absent

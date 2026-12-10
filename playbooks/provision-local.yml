@@ -1,13 +1,17 @@
-- name: Provisions Local Machine
+---
+# Provision the machine you are sitting at. Every [local] host connects locally,
+# so always limit to this machine (scripts/provision.sh does it for you):
+#   ansible-playbook playbooks/provision-local.yml --limit macbook
+
+- name: Provision local machine
   hosts: local
   gather_facts: true
-  
   roles:
-    - { role: packages, tags: ['packages', 'casks'] }
-    - { role: wakeonlan, tags: ['wakeonlan', 'network'] }
-    - { role: nerd-fonts, tags: ['nerd-fonts'] }
-    - { role: shell, tags: ['shell'] }
-    - { role: files, tags: ['files'] }
-    - { role: fstab, tags: ['fstab'] }
-    - { role: hostname, tags: ['hostname'] }
-    - { role: golang, tags: ['go'] }
+    - { role: packages, tags: [packages, casks] }
+    - { role: wakeonlan, tags: [wakeonlan, network] }
+    - { role: nerd_fonts, tags: [nerd-fonts] }
+    - { role: shell, tags: [shell] }
+    - { role: files, tags: [files] }
+    - { role: fstab, tags: [fstab] }
+    - { role: hostname, tags: [hostname] }
+    - { role: golang, tags: [go] }

@@ -1,27 +1,53 @@
-- name: Provisions Remote Machines
+---
+# Provision machines over SSH. Always limit to the host you mean:
+#   ansible-playbook playbooks/provision.yml --limit dev-node-0
+# Each role only acts when the host defines its vars (see playbooks/VARS.md).
+
+- name: Base system
   hosts: remote
   gather_facts: true
-
-  vars_files:
-    - group_vars/vault.yml
-
+  pre_tasks:
+    # A misnamed host_vars file is silently ignored, and every role then runs
+    # with defaults (K3s without its config, no firewall). Stop instead.
+    - name: Check the host has a vars file
+      ansible.builtin.assert:
+        that: >-
+          (inventory_dir ~ '/host_vars/' ~ inventory_hostname ~ '.yml') is file
+          or (inventory_dir ~ '/host_vars/' ~ inventory_hostname) is directory
+        fail_msg: >-
+          No inventory/host_vars/{{ inventory_hostname }}.yml. The file name must match
+          the inventory name in inventory/hosts.yml exactly.
+        quiet: true
+      tags: [always]
   roles:
+    - { role: packages, tags: [packages, config] }
+    - { role: hostname, tags: [hostname, config] }
+    - { role: shell, tags: [shell, config] }
+    - { role: files, tags: [files, config] }
+    - { role: nerd_fonts, tags: [nerd-fonts] }
+    - { role: golang, tags: [go] }
 
-    - { role: packages, tags: ['packages', 'config'] }
-    - { role: hostname, tags: ['hostname', 'config'] }
-    - { role: shell, tags: ['shell', 'config'] }
-    - { role: files, tags: ['files', 'config'] }
+- name: Storage
+  hosts: remote
+  gather_facts: true
+  roles:
+    - { role: fstab, tags: [fstab, filesystem] }
+    - { role: smb, tags: [smb, filesystem] }
+    - { role: nfs, tags: [nfs, filesystem] }
 
-    - { role: fstab, tags: ['fstab', 'filesystem'] }
-    - { role: smb, tags: ['smb', 'filesystem'] }
-    - { role: nfs, tags: ['nfs', 'filesystem'] }
+- name: Network
+  hosts: remote
+  gather_facts: true
+  roles:
+    - { role: ufw, tags: [ufw, network] }
+    - { role: static_ip, tags: [static-ip, network] }
+    - { role: pi_gadget, tags: [pi-gadget, network] }
+    - { role: wireguard, tags: [wireguard, network] }
+    - { role: wakeonlan, tags: [wakeonlan, network] }
 
-    - { role: ufw, tags: ['ufw', 'network'] }
-    - { role: static-ip, tags: ['static-ip', 'network'] }
-    - { role: pi-gadget, tags: ['pi-gadget', 'network'] }
-    - { role: wireguard, tags: ['wireguard', 'network'] }
-    - { role: wakeonlan, tags: ['wakeonlan', 'network'] }
-
-    - { role: nerd-fonts, tags: ['nerd-fonts'] }
-    - { role: golang, tags: ['go'] }
-    - { role: k3s, tags: ['k3s'] }
+- name: K3s servers
+  hosts: k3s
+  gather_facts: true
+  roles:
+    - { role: k3s, tags: [k3s] }
+    - { role: k3s_tools, tags: [k3s-tools] }

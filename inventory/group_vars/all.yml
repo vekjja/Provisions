@@ -1,0 +1,22 @@
+---
+nerd_fonts:
+  - "FiraMono"
+
+unix_directories:
+  - ~/.history
+
+unix_packages:
+  - autojump
+  - btop
+  - coreutils
+  - curl
+  - gdu
+  - git
+  - jq
+  - nethogs
+  - python3
+  - ranger
+  - tree
+  - vim
+  - wget
+  - zsh

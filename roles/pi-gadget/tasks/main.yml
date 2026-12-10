@@ -1,4 +1,0 @@
-- name: Include Raspberry Pi Gadget Tasks
-  ansible.builtin.include_tasks: pi-gadget.yml
-  when: pi_gadget is defined
-  tags: pi-gadget

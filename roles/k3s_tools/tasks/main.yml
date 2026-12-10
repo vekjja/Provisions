@@ -1,0 +1,39 @@
+---
+- name: Manage cluster tools, secrets and manifests
+  when: >-
+    ((k3s_tools | default([])) + (k3s_secrets | default([])) + (k3s_manifests | default([])))
+    | length > 0
+  block:
+    - name: Check the vault values the tools need are set
+      ansible.builtin.assert:
+        that: lookup('ansible.builtin.vars', item, default=None) is not none
+        fail_msg: >-
+          {{ item }} is not set for {{ inventory_hostname }}. Add it to
+          inventory/host_vars/{{ inventory_hostname }}.yml with:
+          ansible-vault encrypt_string --stdin-name {{ item }}
+        quiet: true
+      loop: "{{ k3s_tools_required_vars }}"
+
+    - name: Install Helm and the Python Kubernetes client
+      ansible.builtin.include_tasks: prerequisites.yml
+
+    - name: Install the tools
+      ansible.builtin.include_tasks: tool.yml
+      loop: "{{ k3s_tools | default([]) }}"
+      loop_control:
+        loop_var: k3s_tool
+        label: "{{ k3s_tool.name }}"
+
+    - name: Create k3s_secrets
+      ansible.builtin.include_tasks: secrets.yml
+      vars:
+        k3s_tools_secret_list: "{{ k3s_secrets | default([]) }}"
+        k3s_tools_secret_namespace: ""
+      when: k3s_secrets | default([]) | length > 0
+
+    - name: Apply k3s_manifests
+      ansible.builtin.include_tasks: manifests.yml
+      vars:
+        k3s_tools_manifest_list: "{{ k3s_manifests | default([]) }}"
+        k3s_tools_manifest_namespace: ""
+      when: k3s_manifests | default([]) | length > 0

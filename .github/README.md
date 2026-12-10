@@ -21,7 +21,7 @@ On a machine that is already cloned, run it from the repo:
 ./scripts/provision.sh
 ```
 
-The local inventory group uses `ansible_connection=local` for every host, so the script always passes `--limit`. It matches `hostname -s` to `.ansible/hosts` (for example `GameBox`).
+The local inventory group uses `ansible_connection=local` for every host, so the script always passes `--limit`. It matches `hostname -s` to `inventory/hosts.yml` (for example `GameBox`).
 
 ### 🎛️ Custom arguments
 
@@ -36,31 +36,39 @@ The same flags work with the one-liner (`bash -s -- -n GameBox -t packages`).
 ## 🧩 Tags (what you can run)
 
 - **💻 Workstation**: `packages`, `casks`, `wakeonlan`, `nerd-fonts`, `shell`, `files`, `fstab`, `hostname`, `go`
-- **🧪 Homelab/remote**: `config`, `filesystem`, `network`, `ufw`, `static-ip`, `wireguard`, `k3s`, `smb`, `nfs`
+- **🧪 Homelab/remote**: `config`, `filesystem`, `network`, `ufw`, `static-ip`, `wireguard`, `k3s`, `kubeconfig`, `k3s-tools`, `smb`, `nfs`
 
 ## 🛰️ Remote host provisioning
 
-Remote mode runs `playbooks/provision.yml` against one host in the `remote` group. It needs SSH access from `.ansible/ssh.config` and the gitignored vault password at `.ansible/vault_password`.
+Remote mode runs `playbooks/provision.yml` against one host in the `remote` group. Connection details (`ansible_host`, `ansible_user`, SSH key) are in `inventory/host_vars/<host>.yml`. Hosts with vaulted values (`mini-cloud`) also need the gitignored password in `./vault_password`.
 
 ```bash
 ./scripts/provision.sh -r -n mini-cloud
+./scripts/provision.sh -r -n dev-node-0
 ```
+
+Hosts in the `k3s` group also get a K3s server, and their kubeconfig is written to `~/.kube/<context>` on your machine. Cluster tools (Helm charts) and your own Kubernetes YAML are listed per host in `k3s_tools` and `k3s_manifests` (see `playbooks/VARS.md`); the scripts in `k3s/scripts/` are the older way, kept for mini-cloud until it moves over. Secrets come from `k3s_secrets` / a tool's `secrets`: AWS Secrets Manager on dev-node-0, Ansible Vault on mini-cloud.
 
 ## 🗺️ Inventory + playbooks (quick map)
 
-- **📒 Inventory**: `.ansible/hosts`
-  - `[local]` (uses `ansible_connection=local`)
-  - `[remote]` (SSH)
+- **📒 Inventory**: `inventory/hosts.yml`, vars in `inventory/group_vars/` and `inventory/host_vars/`
+  - `local` (uses `ansible_connection: local`)
+  - `remote` (SSH)
+  - `k3s` (K3s servers, also in `remote`)
 - **💻 Local playbook**: `playbooks/provision-local.yml` (targets `hosts: local`)
 - **🛰️ Remote playbook**: `playbooks/provision.yml` (targets `hosts: remote`)
 
 ## 🗂️ Repo layout
 
-- **`playbooks/`**: entrypoints + `group_vars/` + `host_vars/`
+- **`inventory/`**: hosts, `group_vars/`, `host_vars/`
+- **`playbooks/`**: entrypoints and docs
+- **`requirements.yml`**: Ansible collections
 - **`roles/`**: Ansible roles
 - **`assets/`**: dotfiles/configs/themes/docs
-- **`k3s/helm/`**: Helm charts/values used by the cluster
-- **`scripts/`**: bootstrap + K3s helper scripts
+- **`k3s/helm/`**: Helm charts and values used by `k3s_tools`
+- **`k3s/manifests/`**: Kubernetes YAML applied by `k3s_tools`
+- **`k3s/scripts/`**: older install scripts (mini-cloud)
+- **`scripts/`**: bootstrap (`provision.sh`)
 
 ## 📚 Docs (deeper dives)
 

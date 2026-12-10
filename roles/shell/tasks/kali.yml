@@ -1,40 +1,25 @@
-- name: Determine if Kali is Running in WSL
-  ansible.builtin.command:
-    cmd: grep -qEi "(Microsoft|WSL)" /proc/version
-  register: kali_wsl_check
+---
+- name: Check whether Kali runs under WSL
+  ansible.builtin.command: grep -qEi "(Microsoft|WSL)" /proc/version
+  register: shell_kali_wsl
   changed_when: false
   failed_when: false
-  tags: kali-wsl
 
-- name: Set fact for Kali Win Kex
-  ansible.builtin.set_fact:
-    kali_wsl: "{{ kali_wsl_check.rc == 0 }}"
-  tags: kali-wsl
-
-# - name: Debug kali_wsl value
-#   ansible.builtin.debug:
-#     msg: "kali_wsl is {{ kali_wsl }}"
-#   tags: kali-wsl
-
-- name: Install Kali WSL Packages
+- name: Set up Win-KeX on WSL
+  when: shell_kali_wsl.rc == 0
   become: true
-  ansible.builtin.apt:
-    name: kali-win-kex
-    state: present
-    update_cache: true
-  environment:
-    DEBIAN_FRONTEND: noninteractive
-  with_items:
-    - kali-win-kex
-    - python3-winrm
-  when: kali_wsl
-  tags: kali-wsl
+  block:
+    - name: Install Win-KeX
+      ansible.builtin.apt:
+        name:
+          - kali-win-kex
+          - python3-winrm
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
 
-- name: Change Default Shell - win-kex xstartup
-  become: true
-  ansible.builtin.replace:
-    path: /usr/lib/win-kex/xstartup
-    regexp: 'export SHELL=/bin/bash'
-    replace: 'export SHELL=/bin/zsh'
-  when: kali_wsl
-  tags: kali-wsl
+    - name: Start Win-KeX sessions with zsh
+      ansible.builtin.replace:
+        path: /usr/lib/win-kex/xstartup
+        regexp: export SHELL=/bin/bash
+        replace: export SHELL=/bin/zsh

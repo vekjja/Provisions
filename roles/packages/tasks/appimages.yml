@@ -1,37 +1,35 @@
+---
 - name: Install AppImage FUSE dependencies
-  ansible.builtin.package:
+  become: true
+  ansible.builtin.dnf:
     name:
       - fuse
       - fuse-libs
       - fuse3
       - fuse3-libs
     state: present
-  become: true
 
-- name: Check AppImages directory exists
-  ansible.builtin.stat:
-    path: "{{ appimages }}"
-  register: appimages_dir
-
-- name: Find AppImages in directory
+- name: Find AppImages
   ansible.builtin.find:
     paths: "{{ appimages }}"
     patterns:
       - "*.appimage"
       - "*.AppImage"
     file_type: file
-  register: appimage_files
-  when: appimages_dir.stat.exists and appimages_dir.stat.isdir
+  register: packages_appimage_files
 
-- name: Install AppImage desktop entries
+- name: Create AppImage desktop entries
   ansible.builtin.script: >-
     install-appimage-desktop.sh
     {{ item.path | quote }}
     {{ ansible_facts['env']['HOME'] | quote }}
-  loop: "{{ appimage_files.files | default([]) | sort(attribute='path') }}"
-  when: appimage_files.matched | default(0) > 0
+  loop: "{{ packages_appimage_files.files | sort(attribute='path') }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  register: packages_appimage_entries
+  changed_when: "'changed' in packages_appimage_entries.stdout"
 
-- name: Update desktop database
+- name: Update the desktop database
   ansible.builtin.command: update-desktop-database "{{ ansible_facts['env']['HOME'] }}/.local/share/applications"
   changed_when: false
-  when: appimage_files.matched | default(0) > 0
+  when: packages_appimage_files.matched > 0

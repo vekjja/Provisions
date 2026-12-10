@@ -1,0 +1,68 @@
+# {{ ansible_managed }}
+# Ingress for dev-node-0: single-node K3s with no cloud load balancer, so the
+# kgateway proxy runs on the host network and binds 80/443 directly.
+---
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: GatewayParameters
+metadata:
+  name: host-network
+  namespace: kgateway-system
+spec:
+  kube:
+    omitDefaultSecurityContext: true
+    deploymentOverlay:
+      spec:
+        template:
+          spec:
+            hostNetwork: true
+            dnsPolicy: ClusterFirstWithHostNet
+    service:
+      type: ClusterIP
+---
+# cert-manager issues the listener certificates (requires a hostname on every
+# HTTPS listener: https://cert-manager.io/docs/usage/gateway/). external-dns
+# points the route hostnames at the node.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: http-gateway
+  namespace: kgateway-system
+  annotations:
+    external-dns.alpha.kubernetes.io/target: "{{ k3s_node_external_ip }}"
+    cert-manager.io/cluster-issuer: cloudflare-letsencrypt-production
+spec:
+  gatewayClassName: kgateway
+  infrastructure:
+    parametersRef:
+      name: host-network
+      group: gateway.kgateway.dev
+      kind: GatewayParameters
+  listeners:
+    - name: http-all
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: authriz-io-wildcard
+      protocol: HTTPS
+      port: 443
+      hostname: "*.authriz.io"
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: authriz-io-wildcard
+    - name: authriz-io-root
+      protocol: HTTPS
+      port: 443
+      hostname: authriz.io
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: authriz-io-root

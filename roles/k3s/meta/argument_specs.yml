@@ -1,0 +1,64 @@
+---
+argument_specs:
+  main:
+    short_description: Install a single-node K3s server and fetch its kubeconfig.
+    description:
+      - Installs K3s with the upstream installer, configured through /etc/rancher/k3s/config.yaml.
+      - The installer runs only when K3s is missing or differs from k3s_version.
+      - Writes a kubeconfig for the cluster on the machine running Ansible.
+    options:
+      k3s_version:
+        type: str
+        default: ""
+        description: Release to install, for example v1.37.3+k3s1. Empty installs the newest on k3s_channel once.
+      k3s_channel:
+        type: str
+        default: stable
+        description: Release channel used when k3s_version is empty.
+      k3s_install_url:
+        type: str
+        default: https://get.k3s.io
+        description: URL of the K3s install script.
+      k3s_config:
+        type: dict
+        default: {}
+        description: Contents of /etc/rancher/k3s/config.yaml.
+      k3s_detect_public_ip:
+        type: bool
+        default: true
+        description: On EC2, add the instance's public IP to k3s_config as node-external-ip and a tls-san.
+      k3s_admin_kubeconfig_path:
+        type: str
+        default: /etc/rancher/k3s/k3s.yaml
+        description: Admin kubeconfig K3s writes on the node.
+      k3s_user_kubeconfig:
+        type: str
+        default: .kube/config
+        description: Where ansible_user gets a kubeconfig on the node, relative to their home. Empty skips it.
+      k3s_kubeconfig_fetch:
+        type: bool
+        default: true
+        description: Write a kubeconfig for this cluster on the machine running Ansible.
+      k3s_kubeconfig_context:
+        type: str
+        description: Name of the cluster, user and context in the fetched kubeconfig.
+      k3s_kubeconfig_server:
+        type: str
+        description: Host name or address for the API server, with an optional port (default 6443).
+      k3s_kubeconfig_dest:
+        type: str
+        description: Path of the fetched kubeconfig on the machine running Ansible.
+      k3s_kubeconfig_merge:
+        type: bool
+        default: false
+        description: Merge the fetched kubeconfig into k3s_kubeconfig_main and switch to its context.
+      k3s_kubeconfig_main:
+        type: str
+        description: Kubeconfig to merge into.
+      k3s_tuning:
+        type: dict
+        default: {}
+        description: Overrides for k3s_tuning_defaults.
+      k3s_tuning_defaults:
+        type: dict
+        description: Default kernel and service tuning.

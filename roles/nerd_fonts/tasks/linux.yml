@@ -1,0 +1,36 @@
+---
+# Each font goes in its own directory with a marker naming the release, so a
+# font is downloaded once per release instead of on every run.
+- name: Create the font directories
+  become: true
+  ansible.builtin.file:
+    path: "/usr/local/share/fonts/nerd-fonts/{{ item }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ nerd_fonts }}"
+
+- name: Install Nerd Fonts
+  become: true
+  ansible.builtin.unarchive:
+    src: "{{ nerd_fonts_url }}/{{ item }}.zip"
+    dest: "/usr/local/share/fonts/nerd-fonts/{{ item }}"
+    creates: "/usr/local/share/fonts/nerd-fonts/{{ item }}/.{{ nerd_fonts_version }}"
+    remote_src: true
+    exclude:
+      - "*.md"
+      - LICENSE*
+  loop: "{{ nerd_fonts }}"
+  register: nerd_fonts_installed
+  notify: Refresh the font cache
+  # In check mode the directory above was not really created.
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Mark fonts as installed
+  become: true
+  ansible.builtin.copy:
+    dest: "/usr/local/share/fonts/nerd-fonts/{{ item.item }}/.{{ nerd_fonts_version }}"
+    content: ""
+    mode: "0644"
+  loop: "{{ nerd_fonts_installed.results | selectattr('changed') | list }}"
+  loop_control:
+    label: "{{ item.item }}"

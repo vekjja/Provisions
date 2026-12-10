@@ -1,4 +1,6 @@
-- name: Debian Tasks
+---
+- name: Configure Samba on Debian
   ansible.builtin.include_tasks: debian.yml
-  when: ansible_facts['os_family'] == 'Debian' and smb_shares is defined
-
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - smb_shares is defined

@@ -1,0 +1,13 @@
+---
+# Install with: ansible-galaxy collection install -r requirements.yml
+collections:
+  - name: ansible.posix
+    version: ">=1.5.0"
+  - name: community.general
+    version: ">=9.0.0"
+  - name: ansible.windows
+    version: ">=2.0.0"
+  - name: kubernetes.core
+    version: ">=6.6.0"
+  - name: community.windows
+    version: ">=2.0.0"

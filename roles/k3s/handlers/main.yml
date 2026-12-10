@@ -1,17 +1,10 @@
-- name: Restart k3s (if installed)
+---
+# Skipped when the installer ran on this play: it already started K3s with the
+# new config and drop-ins.
+- name: Restart k3s
   become: true
-  ansible.builtin.systemd:
+  ansible.builtin.systemd_service:
     name: k3s
     state: restarted
     daemon_reload: true
-  failed_when: false
-
-- name: Restart k3s-agent (if installed)
-  become: true
-  ansible.builtin.systemd:
-    name: k3s-agent
-    state: restarted
-    daemon_reload: true
-  failed_when: false
-
-
+  when: not (k3s_install_needed | default(false) | bool)

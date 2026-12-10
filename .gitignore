@@ -2,18 +2,19 @@
 .DS_Store
 .vscode/
 
-
 # Vim
-.swp
+*.swp
 
-# Ansible
-.ansible/.lock
-.ansible/vault_password
+# Ansible: local-only secrets (vault_password) and ansible-lint caches
+.ansible/
+*.retry
 
-# Group vars
-playbooks/group_vars/windows.yml
+# Windows group vars hold credentials
+inventory/group_vars/windows.yml
 
 # GCP
 gcp-eso-key.json
 
 *.pdf
+
+vault_password

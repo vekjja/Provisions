@@ -1,0 +1,44 @@
+---
+- name: Look up the public IP from EC2 instance metadata
+  when:
+    - k3s_detect_public_ip | bool
+    - ansible_facts['system_vendor'] == 'Amazon EC2'
+  block:
+    - name: Get an instance metadata token
+      ansible.builtin.uri:
+        url: http://169.254.169.254/latest/api/token
+        method: PUT
+        headers:
+          X-aws-ec2-metadata-token-ttl-seconds: "60"
+        return_content: true
+        timeout: 5
+      register: k3s_imds_token
+      check_mode: false
+
+    - name: Read the public IPv4 address
+      ansible.builtin.uri:
+        url: http://169.254.169.254/latest/meta-data/public-ipv4
+        headers:
+          X-aws-ec2-metadata-token: "{{ k3s_imds_token.content }}"
+        return_content: true
+        timeout: 5
+      register: k3s_imds_public_ip
+      check_mode: false
+
+    # The public IP is NATed and never on an interface, so K3s cannot find it
+    # alone. Tell it, and put it in the API certificate. Set either key in
+    # k3s_config to override.
+    - name: Add the public IP to the K3s config
+      ansible.builtin.set_fact:
+        k3s_config: >-
+          {{ {'node-external-ip': k3s_public_ip}
+             | combine(k3s_config)
+             | combine({'tls-san': ((k3s_config['tls-san'] | default([])) + [k3s_public_ip]) | unique}) }}
+      vars:
+        k3s_public_ip: "{{ k3s_imds_public_ip.content | trim }}"
+
+# Later roles (k3s_tools) and manifest templates use this, e.g. as the
+# external-dns target. Off EC2 it is the address of the default route.
+- name: Remember the node's external IP
+  ansible.builtin.set_fact:
+    k3s_node_external_ip: "{{ k3s_config['node-external-ip'] | default(ansible_facts['default_ipv4']['address']) }}"

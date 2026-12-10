@@ -1,49 +1,44 @@
-- name: Install NFS Server Packages
+---
+- name: Install the NFS server
   become: true
-  apt:
-    pkg:
+  ansible.builtin.apt:
+    name:
       - nfs-kernel-server
       - rpcbind
     state: present
     update_cache: true
+    cache_valid_time: 3600
 
-- name: Configure NFS firewall rules
+- name: Allow NFS through the firewall
   become: true
-  ufw:
+  community.general.ufw:
     rule: allow
     port: "{{ item.port }}"
     proto: "{{ item.proto }}"
+    from_ip: "{{ nfs_allowed_from }}"
     comment: "{{ item.comment }}"
   loop:
-    - { port: '111', proto: 'tcp', comment: 'NFS rpcbind' }
-    - { port: '111', proto: 'udp', comment: 'NFS rpcbind' }
-    - { port: '2049', proto: 'tcp', comment: 'NFS server' }
-    - { port: '2049', proto: 'udp', comment: 'NFS server' }
-    - { port: '32765:65535', proto: 'tcp', comment: 'NFS dynamic ports' }
-    - { port: '32765:65535', proto: 'udp', comment: 'NFS dynamic ports' }
+    - { port: "111", proto: tcp, comment: NFS rpcbind }
+    - { port: "111", proto: udp, comment: NFS rpcbind }
+    - { port: "2049", proto: tcp, comment: NFS server }
+    - { port: "2049", proto: udp, comment: NFS server }
+    - { port: "32765:65535", proto: tcp, comment: NFS dynamic ports }
+    - { port: "32765:65535", proto: udp, comment: NFS dynamic ports }
 
-- name: Ensure rpcbind service is enabled and started
+- name: Start rpcbind and the NFS server
   become: true
-  ansible.builtin.systemd:
-    name: rpcbind
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
     enabled: true
     state: started
+  loop:
+    - rpcbind
+    - nfs-server
 
-- name: Ensure nfs-server service is enabled and started
+- name: Add the exports
   become: true
-  ansible.builtin.systemd:
-    name: nfs-server
-    enabled: true
-    state: started
-
-- name: Update NFS Exports File
-  become: true
-  lineinfile:
+  ansible.builtin.lineinfile:
     path: /etc/exports
-    state: present
     line: "{{ item }}"
-  loop: "{{ nfs_shares | default([]) }}"
-
-- name: Export NFS Shares
-  become: true
-  shell: exportfs -ra
+  loop: "{{ nfs_shares }}"
+  notify: Re-export NFS shares

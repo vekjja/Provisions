@@ -1,0 +1,3 @@
+---
+# Shared baseline (group_vars/all.yml) plus the host's own list.
+packages_all: "{{ (unix_packages | default([])) + (packages | default([])) }}"

@@ -1,0 +1,4 @@
+---
+- name: Configure USB gadget networking
+  ansible.builtin.include_tasks: configure.yml
+  when: pi_gadget is defined

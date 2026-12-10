@@ -1,0 +1,3 @@
+---
+# Source network allowed to reach NFS, e.g. 10.0.0.0/16.
+nfs_allowed_from: any

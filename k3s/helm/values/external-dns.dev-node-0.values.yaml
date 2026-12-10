@@ -25,11 +25,8 @@ registry: txt
 txtOwnerId: dev-node-0
 txtPrefix: externaldns
 
-extraArgs:
-- --default-targets=50.114.25.97
-- --force-default-targets
-# With hostNetwork + ClusterIP gateways, the gateway-httproute source publishes the
-# Service ClusterIP unless a target annotation exists; force default when needed.
+# extraArgs (--default-targets=<node IP>) is set in
+# inventory/host_vars/dev-node-0.yml, where the node's IP is known.
 
 sources:
 - crd

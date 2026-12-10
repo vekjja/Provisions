@@ -1,0 +1,18 @@
+# Let's Encrypt with DNS-01 through Cloudflare. Reads the API token from the
+# cloudflare-api-token Secret in the cert-manager namespace.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: cloudflare-letsencrypt-production
+spec:
+  acme:
+    email: seemywings@gmail.com
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: cloudflare-issuer-account-key
+    solvers:
+      - dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              name: cloudflare-api-token
+              key: api-token

@@ -1,98 +1,74 @@
-- name: Install Samba Server Packages
+---
+- name: Install Samba
   become: true
   ansible.builtin.apt:
-    pkg:
+    name:
       - samba
       - samba-common-bin
     state: present
     update_cache: true
+    cache_valid_time: 3600
 
-- name: Ensure share directories exist
+# Share roots are often NTFS mounts, where chmod fails. Only set a mode when
+# the share asks for one.
+- name: Create the share directories # noqa: risky-file-permissions
   become: true
   ansible.builtin.file:
     path: "{{ item.path }}"
     state: directory
-    mode: "{{ item.mode | default('0775') }}"
-  loop: "{{ smb_shares | default([]) }}"
-  when: item.path is defined
-  ignore_errors: true
+    mode: "{{ item.mode | default(omit) }}"
+  loop: "{{ smb_shares }}"
+  loop_control:
+    label: "{{ item.name }}"
 
-- name: Deploy Samba configuration
+- name: Write the Samba configuration
   become: true
   ansible.builtin.template:
     src: smb.conf.j2
     dest: /etc/samba/smb.conf
+    owner: root
+    group: root
+    mode: "0644"
     backup: true
-  notify: restart samba
+    validate: testparm -s %s
+  notify: Restart Samba
 
-- name: Extract SMB valid_users lists
-  ansible.builtin.set_fact:
-    smb_share_valid_users: >-
-      {{ smb_shares | default([]) | selectattr('valid_users', 'defined') | map(attribute='valid_users') | list }}
-
-- name: Build unique SMB users list
-  ansible.builtin.set_fact:
-    smb_users_unique: >-
-      {{ (smb_share_valid_users | default([]) | map('split', ',') | flatten | map('trim') | list | unique) | default([]) }}
-
-- name: Debug - Check if smb_user_password is defined
-  ansible.builtin.debug:
-    msg:
-      - "smb_user_password is {{ 'defined' if smb_user_password is defined else 'NOT defined' }}"
-      - "smb_user_check.results is {{ 'defined' if smb_user_check.results is defined else 'NOT defined' }}"
-      - "Number of results: {{ smb_user_check.results | default([]) | length }}"
-  when: false  # Disable debug by default, set to true when needed
-
-- name: Check if SMB user exists
+- name: List existing Samba users
   become: true
-  ansible.builtin.command: pdbedit -L -v "{{ item }}"
-  register: smb_user_check
+  ansible.builtin.command: pdbedit -L
+  register: smb_existing_users
   changed_when: false
-  failed_when: false
-  loop: "{{ smb_users_unique | default([]) }}"
-  loop_control:
-    label: "{{ item }}"
 
-- name: Add SMB user with password if not exists
+- name: Add Samba users
   become: true
-  ansible.builtin.shell: |
-    set -o pipefail
-    (echo "{{ smb_user_password }}"; echo "{{ smb_user_password }}") \
-      | smbpasswd -a -s "{{ item.item }}"
+  ansible.builtin.command: smbpasswd -a -s {{ item | quote }}
+  args:
+    stdin: "{{ smb_user_password }}\n{{ smb_user_password }}"
+  loop: "{{ smb_users }}"
   when:
-    - smb_user_check.results is defined
-    - item.rc != 0
     - smb_user_password is defined
-  loop: "{{ smb_user_check.results | default([]) }}"
-  loop_control:
-    label: "{{ item.item }}"
+    - smb_existing_users.stdout is not search('(?m)^' ~ (item | regex_escape) ~ ':')
+  changed_when: true
   no_log: true
 
-- name: Set password for existing SMB user
+- name: Reset Samba passwords to the vault value
   become: true
-  ansible.builtin.shell: |
-    set -o pipefail
-    (echo "{{ smb_user_password }}"; echo "{{ smb_user_password }}") \
-      | smbpasswd -s "{{ item.item }}"
+  ansible.builtin.command: smbpasswd -s {{ item | quote }}
+  args:
+    stdin: "{{ smb_user_password }}\n{{ smb_user_password }}"
+  loop: "{{ smb_users }}"
   when:
-    - smb_user_check.results is defined
-    - item.rc == 0
     - smb_user_password is defined
-  loop: "{{ smb_user_check.results | default([]) }}"
-  loop_control:
-    label: "{{ item.item }}"
+    - smb_update_passwords | bool
+  changed_when: true
   no_log: true
 
-- name: Ensure smbd service is enabled and started
+- name: Start Samba and enable it at boot
   become: true
-  ansible.builtin.systemd:
-    name: smbd
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
     enabled: true
     state: started
-
-- name: Ensure nmbd service is enabled and started
-  become: true
-  ansible.builtin.systemd:
-    name: nmbd
-    enabled: true
-    state: started
+  loop:
+    - smbd
+    - nmbd

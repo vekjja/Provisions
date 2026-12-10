@@ -1,3 +1,17 @@
-- name: Unix Tasks
-  ansible.builtin.include_tasks: unix.yml
-  when: ansible_facts['os_family'] in ['Debian', 'RedHat'] and fs_mounts is defined
+---
+- name: Manage the Ansible block in /etc/fstab
+  become: true
+  ansible.builtin.blockinfile:
+    path: /etc/fstab
+    marker_begin: "###### Ansible Managed Entries"
+    marker_end: "###### END Ansible Managed"
+    block: |
+      {% for mount in fs_mounts %}
+      {{ mount.src }} {{ mount.path }} {{ mount.fstype }} {{ mount.opts }} 0 0
+      {% endfor %}
+    insertafter: EOF
+    backup: true
+  when:
+    - fs_mounts is defined
+    - ansible_facts['os_family'] in ['Debian', 'RedHat']
+  notify: Mount all filesystems

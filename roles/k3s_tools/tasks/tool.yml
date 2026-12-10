@@ -1,0 +1,78 @@
+---
+# One entry of k3s_tools: namespace, secrets, pre_manifests, chart, manifests.
+
+- name: Create the namespace for {{ k3s_tool.name }}
+  become: true
+  kubernetes.core.k8s:
+    kubeconfig: "{{ k3s_tools_kubeconfig }}"
+    api_version: v1
+    kind: Namespace
+    name: "{{ k3s_tool.namespace }}"
+    state: present
+  when:
+    - k3s_tool.namespace is defined
+    - k3s_tool.state | default('present') == 'present'
+
+- name: Create the secrets for {{ k3s_tool.name }}
+  ansible.builtin.include_tasks: secrets.yml
+  vars:
+    k3s_tools_secret_list: "{{ k3s_tool.secrets }}"
+    k3s_tools_secret_namespace: "{{ k3s_tool.namespace | default('') }}"
+  when: k3s_tool.secrets | default([]) | length > 0
+
+- name: Apply the manifests that come before the chart for {{ k3s_tool.name }}
+  ansible.builtin.include_tasks: manifests.yml
+  vars:
+    k3s_tools_manifest_list: "{{ k3s_tool.pre_manifests }}"
+    k3s_tools_manifest_namespace: "{{ k3s_tool.namespace | default('') }}"
+  when: k3s_tool.pre_manifests | default([]) | length > 0
+
+- name: Install the chart for {{ k3s_tool.name }}
+  when: k3s_tool.chart is defined or k3s_tool.chart_path is defined
+  block:
+    - name: Copy the local chart for {{ k3s_tool.name }}
+      become: true
+      ansible.builtin.copy:
+        src: "{{ k3s_tools_repo_dir }}/{{ k3s_tool.chart_path }}/"
+        dest: "{{ k3s_tools_chart_dir }}/{{ k3s_tool.name }}/"
+        owner: root
+        group: root
+        mode: "0644"
+        directory_mode: "0755"
+      when: k3s_tool.chart_path is defined
+
+    # The helm module compares a release only with values_files when it gets
+    # them, ignoring inline values, so it would report a change every run.
+    # Merge both here and hand it one dict.
+    - name: Start the values for {{ k3s_tool.name }}
+      ansible.builtin.set_fact:
+        k3s_tools_values: {}
+
+    - name: Merge the values files for {{ k3s_tool.name }}
+      ansible.builtin.set_fact:
+        k3s_tools_values: >-
+          {{ k3s_tools_values
+             | combine(lookup('ansible.builtin.file', k3s_tools_repo_dir ~ '/' ~ item) | from_yaml, recursive=true) }}
+      loop: "{{ k3s_tool.values_files | default([]) }}"
+
+    - name: Install or upgrade the release for {{ k3s_tool.name }}
+      become: true
+      kubernetes.core.helm:
+        kubeconfig: "{{ k3s_tools_kubeconfig }}"
+        binary_path: /usr/local/bin/helm
+        name: "{{ k3s_tool.name }}"
+        chart_ref: "{{ (k3s_tools_chart_dir ~ '/' ~ k3s_tool.name) if k3s_tool.chart_path is defined else k3s_tool.chart }}"
+        chart_repo_url: "{{ k3s_tool.repo | default(omit) }}"
+        chart_version: "{{ k3s_tool.version | default(omit) }}"
+        release_namespace: "{{ k3s_tool.namespace | default('default') }}"
+        release_values: "{{ k3s_tools_values | combine(k3s_tool.get('values') or {}, recursive=true) }}"
+        release_state: "{{ k3s_tool.state | default('present') }}"
+        wait: "{{ k3s_tool.wait | default(true) }}"
+        wait_timeout: "{{ k3s_tool.timeout | default('10m') }}"
+
+- name: Apply the manifests that come after the chart for {{ k3s_tool.name }}
+  ansible.builtin.include_tasks: manifests.yml
+  vars:
+    k3s_tools_manifest_list: "{{ k3s_tool.manifests }}"
+    k3s_tools_manifest_namespace: "{{ k3s_tool.namespace | default('') }}"
+  when: k3s_tool.manifests | default([]) | length > 0

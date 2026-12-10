@@ -1,0 +1,168 @@
+---
+ansible_host: 10.0.0.10
+ansible_user: cloudmin
+
+hostname: mini-cloud
+
+packages:
+  - kubectx
+  - k9s
+
+files:
+  user:
+    - { src: dotfiles/.vimrc, dest: ~/.vimrc }
+    - { src: dotfiles/.zshrc-linux, dest: ~/.zshrc }
+    - { src: dotfiles/.zshrc-common, dest: ~/.zshrc-common }
+    - { src: themes/oh-my-posh/kev.omp.json, dest: ~/.kev.omp.json }
+
+firewall_rules:
+  - { port: "51820", proto: udp, comment: WireGuard VPN }
+  - { port: "22", proto: tcp, comment: SSH, from: 10.0.0.0/16 }
+  - { port: "3389", proto: tcp, comment: RDP, from: 10.0.0.0/16 }
+  - { port: "445", proto: tcp, comment: SMB over TCP, from: 10.0.0.0/16 }
+  - { port: "6443", proto: tcp, comment: Kubernetes API, from: 10.0.0.0/16 }
+  - { port: "137", proto: udp, comment: SMB NetBIOS name, from: 10.0.0.0/16 }
+  - { port: "139", proto: tcp, comment: SMB NetBIOS session, from: 10.0.0.0/16 }
+  - { port: "138", proto: udp, comment: SMB NetBIOS datagram, from: 10.0.0.0/16 }
+
+static_ip:
+  hostname: mini-cloud # Name added to /etc/hosts
+  interface: enp4s0 # Network interface name (use 'ip a' to find)
+  gateway: 10.0.0.1
+  address: 10.0.0.10
+  netmask: 16
+  nameservers:
+    - 10.0.0.1
+    - 1.1.1.1
+    - 8.8.8.8
+
+k3s_kubeconfig_context: mini-cloud
+k3s_kubeconfig_server: 10.0.0.10
+k3s_config:
+  tls-san:
+    - livingroom.cloud
+  disable:
+    - traefik
+    - servicelb
+  prefer-bundled-bin: true
+  default-local-storage-path: /mnt/ssd/pny250/k3s/storage
+
+k3s_tuning:
+  inotify_max_user_instances: 32768
+
+wireguard:
+  server_endpoint: livingroom.cloud
+  interfaces:
+    - name: wg0
+      address: 10.0.10.1/24
+      peers:
+        - name: workMac
+          allowed_ips: 10.0.10.2/32
+        - name: macAir
+          allowed_ips: 10.0.10.3/32
+        - name: notYouriPhone
+          allowed_ips: 10.0.10.4/32
+
+fs_mounts:
+  - path: /mnt/ssd/movies
+    src: UUID=0CB81103B810ED48
+    fstype: ntfs
+    opts: defaults,nobootwait,nofail,errors=remount-ro,x-systemd.device-timeout=5
+  - path: /mnt/ssd/series
+    src: UUID=56885E3A885E18B7
+    fstype: ntfs
+    opts: defaults,nobootwait,nofail,errors=remount-ro,x-systemd.device-timeout=5
+  - path: /mnt/ssd/pny250
+    src: UUID=eb546323-72db-4808-a70f-ae8ddeb2da33
+    fstype: ext4
+    opts: defaults,nofail,errors=remount-ro,x-systemd.device-timeout=5
+  - path: /mnt/hdd/tera
+    src: UUID=D4504CF8504CE33A
+    fstype: ntfs
+    opts: defaults,nobootwait,nofail,errors=remount-ro
+  - path: /mnt/hdd/barracuda
+    src: UUID=24FEA26DFEA236C8
+    fstype: ntfs
+    opts: defaults,nobootwait,nofail,errors=remount-ro,x-systemd.device-timeout=5
+
+# nfs_shares:
+#   - /mnt/hdd/tera *(rw,no_root_squash,insecure,async,no_subtree_check,anonuid=1000,anongid=1000)
+# Encrypted with ansible-vault: the password is in ./vault_password (gitignored).
+smb_user_password: !vault |
+          $ANSIBLE_VAULT;1.1;AES256
+          36343033666138333833333639386561613164306637643565656639666534343733326632323662
+          3566346532323165393661356531383266303737663639320a616161343137306639353234373266
+          31313637356166303334343266333732316537356362623539336137396235353133663932343233
+          3737393835623736310a643638346466336134313835343132383465346137303963663866303631
+          3362
+smb_shares:
+  - name: tera
+    path: /mnt/hdd/tera
+    comment: Tera share
+    valid_users: cloudmin
+    force_user: cloudmin
+
+  - name: barracuda
+    path: /mnt/hdd/barracuda
+    comment: Barracuda share
+    valid_users: cloudmin
+    force_user: cloudmin
+
+  - name: movies
+    path: /mnt/ssd/movies
+    comment: Movies share
+
+  - name: series
+    path: /mnt/ssd/series
+    comment: Series share
+
+# ---------------------------------------------------------------------------
+# Kubernetes Secrets (roles/k3s_tools). mini-cloud is a local cluster, so the
+# values are Ansible Vault values (`data:` / `registry:`), encrypted with
+# ./vault_password. Its charts still come from the k3s/ scripts; these were
+# made by hand with kubectl before.
+#
+# Add each value once (paste, then Ctrl-D twice):
+#   ansible-vault encrypt_string --stdin-name vault_cloudflare_api_token >> inventory/host_vars/mini-cloud.yml
+#
+# Not listed: grafana-admin-credentials, livingroom-cloud-env and
+# torch-cloud-env still sync from GCP Secret Manager through External Secrets.
+# ---------------------------------------------------------------------------
+k3s_tools_required_vars:
+  - vault_cloudflare_api_token
+  - vault_ghcr_token
+  - vault_oauth2_hmac_secret
+  - vault_livingroom_cloud_relay_secret
+  - vault_gcp_eso_credentials
+
+k3s_secrets:
+  # Cloudflare token with DNS edit on livingroom.cloud: Let's Encrypt DNS-01
+  # challenges and external-dns records.
+  - name: cloudflare-api-token
+    namespaces: [cert-manager, external-dns]
+    data:
+      api-token: "{{ vault_cloudflare_api_token }}"
+
+  # Pull images from ghcr.io (GitHub token with read:packages).
+  - name: ghcr-secret
+    namespaces: [default, espwifi-io, kube-system, livingroom-cloud, torch-cloud]
+    registry:
+      server: ghcr.io
+      username: vekjja
+      password: "{{ vault_ghcr_token }}"
+
+  - name: oauth2-hmac-secret
+    namespace: kgateway-system
+    data:
+      hmac-secret: "{{ vault_oauth2_hmac_secret }}"
+
+  - name: livingroom-cloud-relay
+    namespace: livingroom-cloud
+    data:
+      RELAY_SECRET: "{{ vault_livingroom_cloud_relay_secret }}"
+
+  # Service account key External Secrets uses to read GCP Secret Manager.
+  - name: gcp-secret-manager-credentials
+    namespace: external-secrets
+    data:
+      secret-access-credentials: "{{ vault_gcp_eso_credentials }}"
