@@ -1,0 +1,205 @@
+---
+name: Release
+
+# A release is a pull request into main with the title "Release vX.Y.Z".
+#
+#   gh pr create --base main --head dev --title "Release v0.2.0"
+#
+# The title is the version and the description is the release notes. While the
+# pull request is open, the Plan job checks that the version can be released.
+# Merging it tags the merge commit, publishes the GitHub release, and brings dev
+# up to date with main. Nothing is built or deployed: hosts are provisioned from
+# main when someone runs the playbooks.
+#
+# Any other pull request into main is left alone.
+#
+# See ../RELEASING.md for the whole process.
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, closed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.pull_request.number }}
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+      tag: ${{ steps.plan.outputs.tag }}
+      version: ${{ steps.plan.outputs.version }}
+      sha: ${{ steps.plan.outputs.sha }}
+      previous: ${{ steps.plan.outputs.previous }}
+    steps:
+      - id: plan
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ACTION: ${{ github.event.action }}
+          STATE: ${{ github.event.pull_request.state }}
+          # Text a contributor controls. It is only ever read as a variable.
+          TITLE: ${{ github.event.pull_request.title }}
+          MERGED: ${{ github.event.pull_request.merged }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          full='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+
+          fail() { echo "::error::$1"; echo "❌ $1" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+          say() { echo "$1"; echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
+          skip() { say "$1"; echo "publish=false" >> "$GITHUB_OUTPUT"; exit 0; }
+
+          [[ "$TITLE" == "Release "* ]] || skip "Not a release. A release is a pull request into main titled \"Release vX.Y.Z\"."
+          # Only the merge itself publishes. Editing the title or the
+          # description of a pull request that is already closed does nothing.
+          if [ "$ACTION" = closed ]; then
+            [ "$MERGED" = true ] || skip "Closed without merging. Nothing is released."
+          else
+            [ "$STATE" = open ] || skip "This pull request is already closed. Nothing is released."
+          fi
+
+          # Every tag with the commit it points at, and the highest release.
+          tags=$(gh api "repos/$GH_REPO/tags" --paginate --jq '.[] | "\(.name) \(.commit.sha)"')
+          previous=$(printf '%s\n' "$tags" | cut -d' ' -f1 | grep -E "$full" | sort -V | tail -n1 || true)
+
+          tag=${TITLE#Release }
+          sha=$MERGE_SHA
+          [[ "$tag" =~ $full ]] || fail "The title must be \"Release vMAJOR.MINOR.PATCH\", for example \"Release v0.2.0\"."
+          [ "$HEAD_REPO" = "$GH_REPO" ] || fail "A release pull request has to come from a branch of $GH_REPO, not from a fork."
+          tagged=$(printf '%s\n' "$tags" | awk -v tag="$tag" '$1 == tag { print $2 }')
+          if [ -n "$tagged" ]; then
+            # Only a re-run of the release that made the tag may pass.
+            if [ "$MERGED" != true ] || [ "$tagged" != "$sha" ]; then
+              fail "$tag is already released. Use the next version."
+            fi
+            previous=$(printf '%s\n' "$tags" | cut -d' ' -f1 | grep -E "$full" | grep -Fxv "$tag" | sort -V | tail -n1 || true)
+          elif [ -n "$previous" ] && [ "$(printf '%s\n%s\n' "$previous" "$tag" | sort -V | tail -n1)" != "$tag" ]; then
+            fail "$tag is not newer than $previous, the latest release."
+          fi
+
+          {
+            echo "publish=$MERGED"
+            echo "tag=$tag"
+            echo "version=${tag#v}"
+            echo "sha=$sha"
+            echo "previous=$previous"
+          } >> "$GITHUB_OUTPUT"
+
+          if [ "$MERGED" = true ]; then
+            say "Releasing **$tag** from \`$sha\`${previous:+, after $previous}."
+          else
+            say "Merging this pull request releases **$tag**${previous:+, after $previous}. Its description becomes the release notes."
+          fi
+
+  publish:
+    name: Publish
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the tag and the release
+    steps:
+      - name: Write the release notes
+        shell: bash
+        env:
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
+          # Text a contributor controls. It is only ever read as a variable.
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          # The notes are the description down to the first "---" line. What
+          # follows that line is for the reviewer and stays in the pull request.
+          printf '%s\n' "$BODY" | tr -d '\r' | sed -e '/^---[[:space:]]*$/,$d' -e '/^<!--.*-->[[:space:]]*$/d' > notes.md
+          if grep -q '[^[:space:]]' notes.md; then
+            if [ -n "$PREVIOUS" ]; then
+              link="compare/$PREVIOUS...$TAG"
+            else
+              link="commits/$TAG"
+            fi
+            printf '\n**Full Changelog**: https://github.com/%s/%s\n' "$GH_REPO" "$link" >> notes.md
+          else
+            : > notes.md
+          fi
+          cat notes.md
+
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          # A re-run leaves a release that is already there as it is.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            exit 0
+          fi
+          # The tag does not exist yet. The release creates it on the merge commit.
+          args=(--title "Provisions $VERSION" --target "$SHA")
+          if [ -s notes.md ]; then
+            args+=(--notes-file notes.md)
+          else
+            args+=(--generate-notes)
+          fi
+          gh release create "$TAG" "${args[@]}"
+
+  # dev has to contain the release commit, so the next release pull request
+  # shows only what is new. The "Keep dev" ruleset stops the merge from
+  # deleting dev; if it is ever gone anyway, this makes it again.
+  sync:
+    name: Bring dev up to date
+    needs: [plan, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          say() { echo "$1"; echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
+
+          # When dev is missing, gh still prints the error reply, which --jq
+          # reads as "null", so it is the exit status that says whether dev is there.
+          if ! dev=$(gh api "repos/$GH_REPO/git/ref/heads/dev" --jq .object.sha 2>/dev/null) || [ -z "$dev" ] || [ "$dev" = null ]; then
+            dev=""
+          fi
+          if [ -z "$dev" ]; then
+            if gh api -X POST "repos/$GH_REPO/git/refs" -f ref=refs/heads/dev -f sha="$SHA" >/dev/null; then
+              say "dev was missing; made it again at $TAG."
+              exit 0
+            fi
+            echo "::warning::dev is missing and could not be made again. Run: git push origin $SHA:refs/heads/dev"
+            exit 0
+          fi
+
+          state=$(gh api "repos/$GH_REPO/compare/$SHA...$dev" --jq .status 2>/dev/null || echo unknown)
+          case "$state" in
+            ahead | identical)
+              say "dev already contains $TAG."
+              exit 0
+              ;;
+          esac
+
+          # Move dev forward to the release when nothing new is on it,
+          # and merge the release into it when something is.
+          if gh api -X PATCH "repos/$GH_REPO/git/refs/heads/dev" -f sha="$SHA" -F force=false >/dev/null 2>&1; then
+            say "Moved dev forward to $TAG."
+          elif gh api -X POST "repos/$GH_REPO/merges" -f base=dev -f head="$SHA" -f commit_message="Merge $TAG into dev" >/dev/null; then
+            say "Merged $TAG into dev."
+          else
+            echo "::warning::dev could not be brought up to date with $TAG. Run: git checkout dev && git merge origin/main && git push"
+            echo "⚠️ dev could not be brought up to date with $TAG. Run \`git checkout dev && git merge origin/main && git push\`." >> "$GITHUB_STEP_SUMMARY"
+          fi

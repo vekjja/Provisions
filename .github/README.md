@@ -74,6 +74,7 @@ Hosts in the `k3s` group also get a K3s server, and their kubeconfig is written 
 
 - **Playbooks usage**: **[`playbooks/README.md`](../playbooks/README.md)**
 - **Vars reference**: **[`playbooks/VARS.md`](../playbooks/VARS.md)**
+- **Releasing**: **[`RELEASING.md`](RELEASING.md)**: a release is a pull request from `dev` into `main` titled "Release vX.Y.Z"
 
 <!-- ## 🪟 Windows (bootstrap)
 
