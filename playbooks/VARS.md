@@ -210,14 +210,14 @@ firewall_rules:
 
 Notes:
 - Defaults: deny incoming, allow outgoing. `proto` defaults to `tcp`; use `proto: any` with `from:` to allow a whole network.
-- Rules are only added. To drop rules you removed from the list, run once with `-e ufw_reset=true` (UFW is briefly off while it resets).
+- Rules run in list order. To delete one, give it `delete: true` (put the rules that replace it first). To drop everything that is not listed, run once with `-e ufw_reset=true` (UFW is briefly off while it resets).
 
 ### 💾 `fs_mounts` (fstab entries)
 
 Used by: `roles/fstab`  
 Applies to: primarily remote Linux
 
-Ansible manages a block at the end of `/etc/fstab` between `###### Ansible Managed Entries` and `###### END Ansible Managed`. Add or remove items in `fs_mounts` and re-run the `fstab` tag to sync. `mount -a` runs when the block changes.
+Each item is one `/etc/fstab` entry, matched by its mount point (`path`): an entry that already exists is updated in place. `mount -a` runs when something changes. Taking an item out of the list leaves its entry alone; to remove it, set `state: absent_from_fstab` on it and re-run the `fstab` tag.
 
 ```yaml
 fs_mounts:
@@ -297,7 +297,6 @@ k3s_tuning:
   inotify_max_user_watches: 1048576
   inotify_max_user_instances: 32768
   inotify_max_queued_events: 32768
-  fs_file_max: 2097152
   shutdown_timeout_sec: 18
   extra_sysctls:                     # skipped if this kernel lacks them
     net.ipv4.ip_unprivileged_port_start: "0"
@@ -367,7 +366,7 @@ Each entry of a tool's `secrets` or of `k3s_secrets` names a Kubernetes Secret a
 
 # Image pull secrets, written as .dockerconfigjson (same JSON kubectl writes)
 - name: ghcr-secret
-  namespaces: [default, livingroom-cloud]   # same Secret in several namespaces
+  namespaces: [default, torch-cloud]   # same Secret in several namespaces
   registry: {server: ghcr.io, username: vekjja, password: "{{ vault_ghcr_token }}"}
 ```
 
@@ -402,7 +401,7 @@ Applies to: Debian/Ubuntu (WireGuard)
 
 ```yaml
 wireguard:
-  server_endpoint: livingroom.cloud  # required for client configs
+  server_endpoint: home.livingroom.cloud  # required for client configs
   interfaces:
     - name: wg0
       address: 10.0.10.1/24

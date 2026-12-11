@@ -40,7 +40,6 @@ k3s_tuning_defaults:
   inotify_max_user_watches: 1048576
   inotify_max_user_instances: 32768
   inotify_max_queued_events: 32768
-  fs_file_max: 2097152
   # Seconds systemd waits for k3s to stop (its default is 90).
   shutdown_timeout_sec: 18
   # Further sysctls. Ones this kernel does not have are skipped.

@@ -9,6 +9,7 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
+  register: k3s_tools_python_apt
   when: ansible_facts['os_family'] == 'Debian'
 
 - name: Install the Python Kubernetes client (RedHat)
@@ -19,6 +20,7 @@
       - python3-pyyaml
       - python3-jsonpatch
     state: present
+  register: k3s_tools_python_dnf
   when: ansible_facts['os_family'] == 'RedHat'
 
 - name: Read the installed Helm version
@@ -28,10 +30,30 @@
   failed_when: false
   check_mode: false
 
+- name: See whether the prerequisites are there
+  ansible.builtin.set_fact:
+    k3s_tools_prerequisites_missing: >-
+      {{ k3s_tools_helm_installed.rc != 0 or k3s_tools_python_apt is changed or k3s_tools_python_dnf is changed }}
+
+# A dry run installs neither, and without them it cannot ask the cluster
+# anything.
+- name: Report what a dry run cannot check yet
+  ansible.builtin.debug:
+    msg: >-
+      Skipping the tools, secrets and manifests of {{ inventory_hostname }} in this dry run:
+      Helm and the Python Kubernetes client are not on it yet. A real run installs them first.
+  when: ansible_check_mode and k3s_tools_prerequisites_missing | bool
+
+- name: End the role in a dry run that cannot reach the cluster
+  ansible.builtin.meta: end_role
+  when: ansible_check_mode and k3s_tools_prerequisites_missing | bool
+
 - name: Install Helm
-  when: >-
-    k3s_tools_helm_installed.rc != 0
-    or not k3s_tools_helm_installed.stdout.startswith(k3s_tools_helm_version ~ '+')
+  when:
+    - not ansible_check_mode
+    - >-
+      k3s_tools_helm_installed.rc != 0
+      or not k3s_tools_helm_installed.stdout.startswith(k3s_tools_helm_version ~ '+')
   become: true
   vars:
     k3s_tools_helm_arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64', 'armv7l': 'arm'}[ansible_facts['architecture']] }}"

@@ -29,14 +29,16 @@
     - { direction: incoming, policy: deny }
     - { direction: outgoing, policy: allow }
 
-- name: Add firewall rules
+- name: Add and delete firewall rules
   become: true
   community.general.ufw:
     rule: "{{ item.rule | default('allow') }}"
     port: "{{ item.port | default(omit) }}"
     proto: "{{ item.proto | default('tcp') }}"
     from_ip: "{{ item.from | default('any') }}"
-    comment: "{{ item.comment | default(omit) }}"
+    # UFW only deletes a rule whose comment matches too, so do not name one.
+    comment: "{{ omit if item.delete | default(false) else item.comment | default(omit) }}"
+    delete: "{{ item.delete | default(false) }}"
   loop: "{{ firewall_rules }}"
   loop_control:
     label: "{{ item.comment | default(item.port | default(item.from)) }}"

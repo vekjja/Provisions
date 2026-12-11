@@ -1,17 +1,17 @@
 ---
-- name: Manage the Ansible block in /etc/fstab
+# Entries are matched by mount point, so one already in /etc/fstab is updated
+# in place, whoever wrote it, instead of being added a second time.
+- name: Manage the fs_mounts entries in /etc/fstab
   become: true
-  ansible.builtin.blockinfile:
-    path: /etc/fstab
-    marker_begin: "###### Ansible Managed Entries"
-    marker_end: "###### END Ansible Managed"
-    block: |
-      {% for mount in fs_mounts %}
-      {{ mount.src }} {{ mount.path }} {{ mount.fstype }} {{ mount.opts }} 0 0
-      {% endfor %}
-    insertafter: EOF
+  ansible.posix.mount:
+    path: "{{ item.path }}"
+    src: "{{ item.src }}"
+    fstype: "{{ item.fstype }}"
+    opts: "{{ item.opts }}"
+    state: "{{ item.state | default('present') }}"
     backup: true
-  when:
-    - fs_mounts is defined
-    - ansible_facts['os_family'] in ['Debian', 'RedHat']
+  loop: "{{ fs_mounts | default([]) }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when: ansible_facts['os_family'] in ['Debian', 'RedHat']
   notify: Mount all filesystems

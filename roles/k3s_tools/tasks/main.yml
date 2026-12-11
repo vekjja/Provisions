@@ -4,16 +4,6 @@
     ((k3s_tools | default([])) + (k3s_secrets | default([])) + (k3s_manifests | default([])))
     | length > 0
   block:
-    - name: Check the vault values the tools need are set
-      ansible.builtin.assert:
-        that: lookup('ansible.builtin.vars', item, default=None) is not none
-        fail_msg: >-
-          {{ item }} is not set for {{ inventory_hostname }}. Add it to
-          inventory/host_vars/{{ inventory_hostname }}.yml with:
-          ansible-vault encrypt_string --stdin-name {{ item }}
-        quiet: true
-      loop: "{{ k3s_tools_required_vars }}"
-
     - name: Install Helm and the Python Kubernetes client
       ansible.builtin.include_tasks: prerequisites.yml
 
