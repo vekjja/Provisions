@@ -15,6 +15,13 @@
     update_cache: true
     cache_valid_time: 3600
 
+- name: Read the current static address netplan config
+  become: true
+  ansible.builtin.slurp:
+    src: /etc/netplan/99-static-ip-config.yaml
+  register: static_ip_current
+  failed_when: false
+
 - name: Write the static address netplan config
   become: true
   ansible.builtin.template:

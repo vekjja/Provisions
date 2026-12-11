@@ -337,6 +337,8 @@
     format: tar
     mode: "0600"
   become: true
+  # A temporary file, made and removed on every run.
+  changed_when: false
   when:
     - wireguard.interfaces is defined
     - wireguard.server_endpoint is defined
@@ -369,6 +371,7 @@
     path: "{{ wireguard_client_archive_src }}"
     state: absent
   become: true
+  changed_when: false
   when:
     - wireguard.interfaces is defined
     - wireguard.server_endpoint is defined

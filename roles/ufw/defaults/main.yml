@@ -1,4 +1,5 @@
 ---
-# Rules are added, never removed. Set true for one run to drop rules that are
-# no longer in firewall_rules (UFW is briefly off while it resets).
+# A rule taken out of firewall_rules stays on the host: give it `delete: true`
+# to remove it. Set this true for one run to drop every rule that is not listed
+# (UFW is briefly off while it resets).
 ufw_reset: false

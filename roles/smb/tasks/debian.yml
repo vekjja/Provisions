@@ -38,6 +38,7 @@
   ansible.builtin.command: pdbedit -L
   register: smb_existing_users
   changed_when: false
+  check_mode: false
 
 - name: Add Samba users
   become: true

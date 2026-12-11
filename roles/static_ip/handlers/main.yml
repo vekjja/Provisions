@@ -3,3 +3,8 @@
   become: true
   ansible.builtin.command: netplan apply
   changed_when: true
+  # Applying can drop the network the play is connected through (and a K3s
+  # node's pods with it). Skip it when only formatting or permissions changed.
+  when: >-
+    (static_ip_current.content | default('') | b64decode | from_yaml)
+    != (lookup('ansible.builtin.template', '99-static-ip-config.yaml.j2') | from_yaml)

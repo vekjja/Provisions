@@ -19,6 +19,22 @@
           the inventory name in inventory/hosts.yml exactly.
         quiet: true
       tags: [always]
+
+    # Before anything changes: the k3s_tools role only runs at the very end.
+    - name: Check the vault values the cluster tools need are set
+      ansible.builtin.assert:
+        that: provision_missing | length == 0
+        fail_msg: >-
+          {{ inventory_hostname }} is missing {{ provision_missing | join(', ') }}.
+          Add each to inventory/host_vars/{{ inventory_hostname }}.yml with
+          `ansible-vault encrypt_string --stdin-name <name>`,
+          or leave the cluster's tools and secrets alone with --skip-tags k3s-tools.
+        quiet: true
+      vars:
+        provision_missing: >-
+          {{ k3s_tools_required_vars | default([])
+             | difference(query('ansible.builtin.varnames', '.+')) }}
+      tags: [k3s-tools]
   roles:
     - { role: packages, tags: [packages, config] }
     - { role: hostname, tags: [hostname, config] }
