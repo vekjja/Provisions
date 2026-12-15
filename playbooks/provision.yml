@@ -64,6 +64,18 @@
 - name: K3s servers
   hosts: k3s
   gather_facts: true
-  roles:
-    - { role: k3s, tags: [k3s] }
-    - { role: k3s_tools, tags: [k3s-tools] }
+  # import_role rather than `roles:` so nothing here runs under another role's
+  # tag (--tags wireguard, --tags get-client-configs). Ansible tags a role's
+  # built-in argument check `always`; each role runs that check itself instead.
+  tasks:
+    - name: Install K3s
+      ansible.builtin.import_role:
+        name: k3s
+        rolespec_validate: false
+      tags: [k3s]
+
+    - name: Install cluster tools, secrets and manifests
+      ansible.builtin.import_role:
+        name: k3s_tools
+        rolespec_validate: false
+      tags: [k3s-tools]
