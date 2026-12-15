@@ -1,4 +1,13 @@
 ---
+# The playbook turns off Ansible's built-in check of meta/argument_specs.yml,
+# which is tagged `always` and so runs under every tag. This is the same
+# check, under the role's own tags.
+- name: Check the role's variables
+  ansible.builtin.validate_argument_spec:
+    argument_spec: >-
+      {{ (lookup('ansible.builtin.file', role_path ~ '/meta/argument_specs.yml')
+          | from_yaml)['argument_specs']['main']['options'] }}
+
 - name: Check the host can run K3s
   ansible.builtin.assert:
     that:
@@ -11,10 +20,9 @@
   ansible.builtin.set_fact:
     k3s_tuning_effective: "{{ k3s_tuning_defaults | combine(k3s_tuning) }}"
 
-# Tagged always so `--tags k3s-tools` runs still know the node's IP.
+# The k3s_tools role runs this file itself when this role was skipped.
 - name: Find the node's external IP
   ansible.builtin.import_tasks: public_ip.yml
-  tags: [always]
 
 - name: Tune the host
   ansible.builtin.import_tasks: tuning.yml

@@ -1,4 +1,21 @@
 ---
+# Tool values and manifests can use k3s_node_external_ip. The k3s role sets it
+# on a full run. A `--tags k3s-tools` run skips that role, so look it up here.
+- name: Find the node's external IP
+  ansible.builtin.include_role:
+    name: k3s
+    tasks_from: public_ip
+  when: k3s_node_external_ip is not defined
+
+# The playbook turns off Ansible's built-in check of meta/argument_specs.yml,
+# which is tagged `always` and so runs under every tag. This is the same
+# check, under the role's own tags. It reads k3s_tools, so it comes after the IP.
+- name: Check the role's variables
+  ansible.builtin.validate_argument_spec:
+    argument_spec: >-
+      {{ (lookup('ansible.builtin.file', role_path ~ '/meta/argument_specs.yml')
+          | from_yaml)['argument_specs']['main']['options'] }}
+
 - name: Manage cluster tools, secrets and manifests
   when: >-
     ((k3s_tools | default([])) + (k3s_secrets | default([])) + (k3s_manifests | default([])))

@@ -54,6 +54,7 @@ Run only one remote role via tags:
 ```bash
 ansible-playbook playbooks/provision.yml --limit mini-cloud --tags k3s
 ansible-playbook playbooks/provision.yml --limit mini-cloud --tags wireguard
+ansible-playbook playbooks/provision.yml --limit mini-cloud --tags get-client-configs  # only download the WireGuard client configs to ~/.wireguard/
 ansible-playbook playbooks/provision.yml --limit dev-node-0 --tags kubeconfig
 ```
 

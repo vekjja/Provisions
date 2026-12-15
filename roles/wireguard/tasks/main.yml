@@ -4,3 +4,18 @@
   when:
     - ansible_facts['os_family'] == 'Debian'
     - wireguard is defined
+
+# An include only runs under --tags when the include itself has the tag, and
+# its tasks only when `apply` gives it to them. A tag on the tasks alone
+# selects nothing.
+- name: Download WireGuard client configs to this machine
+  ansible.builtin.include_tasks:
+    file: client_configs.yml
+    apply:
+      tags: [get-client-configs]
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+    - wireguard is defined
+    - wireguard.interfaces is defined
+    - wireguard.server_endpoint is defined
+  tags: [get-client-configs]

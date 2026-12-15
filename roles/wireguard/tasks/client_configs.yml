@@ -1,0 +1,48 @@
+---
+# Packs the host's client configs into one tar and fetches it to the machine
+# running Ansible. main.yml includes this only for a host with WireGuard
+# clients. It runs with the role, or alone with --tags get-client-configs.
+
+- name: Set WireGuard client archive locations
+  ansible.builtin.set_fact:
+    wireguard_client_config_dir: "{{ wireguard.client_config_dir | default(lookup('env', 'HOME') ~ '/.wireguard') }}"
+    wireguard_client_archive_src: "/tmp/wireguard-{{ inventory_hostname }}-clients.tar"
+    wireguard_client_config_paths: []
+
+- name: Collect WireGuard client config paths
+  ansible.builtin.set_fact:
+    wireguard_client_config_paths: "{{ wireguard_client_config_paths + ['/etc/wireguard/clients/' ~ item.0.name ~ '_' ~ item.1.name ~ '.conf'] }}"
+  with_subelements:
+    - "{{ wireguard.interfaces }}"
+    - peers
+
+- name: Archive WireGuard client configs
+  community.general.archive:
+    path: "{{ wireguard_client_config_paths }}"
+    dest: "{{ wireguard_client_archive_src }}"
+    format: tar
+    mode: "0600"
+  become: true
+  # A temporary file, made and removed on every run.
+  changed_when: false
+
+- name: Fetch WireGuard client config archive
+  ansible.builtin.fetch:
+    src: "{{ wireguard_client_archive_src }}"
+    dest: "{{ wireguard_client_config_dir }}/{{ inventory_hostname }}-clients.tar"
+    flat: true
+  become: true
+
+- name: Restrict fetched WireGuard client archive permissions
+  ansible.builtin.file:
+    path: "{{ wireguard_client_config_dir }}/{{ inventory_hostname }}-clients.tar"
+    mode: "0600"
+  delegate_to: localhost
+  become: false
+
+- name: Remove remote WireGuard client archive
+  ansible.builtin.file:
+    path: "{{ wireguard_client_archive_src }}"
+    state: absent
+  become: true
+  changed_when: false
