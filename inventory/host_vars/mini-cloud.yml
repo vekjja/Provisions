@@ -164,14 +164,6 @@ k3s_secrets:
       username: vekjja
       password: "{{ vault_ghcr_token }}"
 
-  # The ESPWiFi repository's deploys use a token of their own.
-  - name: ghcr-secret
-    namespace: espwifi-io
-    registry:
-      server: ghcr.io
-      username: vekjja
-      password: "{{ vault_ghcr_espwifi_token }}"
-
   - name: oauth2-hmac-secret
     namespace: kgateway-system
     data:

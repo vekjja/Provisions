@@ -104,6 +104,17 @@ prometheus:
     scrapeInterval: 6s
     scrapeTimeout: 5s
     evaluationInterval: 15s
+    # The data shares the node's 30 GB disk with everything else, and these two
+    # are all that bound it: blocks go once they are 10 days old or together
+    # pass 8 GiB, whichever comes first. At a 6s scrape that is about 5 days.
+    # To keep more days, scrape less often rather than raising the size.
+    #
+    # Without the size, 10 days grew to 16 GB and filled the disk. The kubelet
+    # then evicted every pod on the node, the gateway included, over and over
+    # for two days (2026-12-20 to 12-22), and nothing it evicted gave back the
+    # space, because a volume is not counted as a pod's own storage.
+    retention: 10d
+    retentionSize: 8GiB
     storageSpec:
       volumeClaimTemplate:
         spec:
@@ -111,6 +122,8 @@ prometheus:
           accessModes: [ "ReadWriteOnce" ]
           resources:
             requests:
+              # Only a request: local-path does not enforce a volume's size,
+              # and the disk is smaller than this. retentionSize is the limit.
               storage: 50Gi
     resources:
       limits:

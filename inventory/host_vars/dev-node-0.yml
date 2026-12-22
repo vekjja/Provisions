@@ -185,7 +185,7 @@ k3s_secrets:
   # property, .dockerconfigjson, the JSON `kubectl create secret
   # docker-registry` writes (GitHub token with read:packages).
   - name: ghcr-secret
-    namespaces: [livingroom-cloud]
+    namespaces: [livingroom-cloud, torch-cloud]
     type: kubernetes.io/dockerconfigjson
     external:
       key: ghcr-secret
