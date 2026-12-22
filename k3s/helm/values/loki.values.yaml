@@ -45,6 +45,14 @@ loki:
         prefix: index_
         period: 24h
 
+  # retention_period below only says how long logs are wanted. The compactor
+  # is what deletes them, and only when retention_enabled is set: without it
+  # Loki keeps every log forever, on the node's own disk.
+  compactor:
+    retention_enabled: true
+    # Required with retention_enabled. It is where delete requests are kept.
+    delete_request_store: filesystem
+
   limits_config:
     retention_period: 192h
     volume_enabled: true
