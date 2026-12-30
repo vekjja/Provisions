@@ -1,0 +1,2 @@
+---
+claude_assets_dir: "{{ playbook_dir }}/../assets"

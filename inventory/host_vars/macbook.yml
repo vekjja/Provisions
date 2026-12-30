@@ -1,10 +1,7 @@
 ---
 ansible_python_interpreter: /opt/homebrew/bin/python3.14
 
-unix_directories:
-  - ~/.history
-  - ~/.config/ohmyposh
-  - ~/.claude/statusline
+claude_statusline: true
 
 files:
   user:
@@ -17,10 +14,6 @@ files:
     - { src: 'configs/karabiner.json', dest: '~/.config/karabiner/karabiner.json' }
     - { src: 'themes/vekjja', dest: '~/.cursor/extensions/vekjja.vekjja-theme-1.0.0' }
     - { src: 'configs/k9s/views.yaml', dest: '~/Library/Application Support/k9s/views.yaml' }
-    # Claude Code status line: theme + wrapper script (adds idle time).
-    # settings.json statusLine.command points at ~/.claude/statusline/statusline.sh.
-    - { src: 'themes/oh-my-posh/claude.omp.json', dest: '~/.config/ohmyposh/claude.omp.json' }
-    - { src: 'claude/statusline.sh', dest: '~/.claude/statusline/statusline.sh', mode: '0755' }
 
 casks:
   - aptakube

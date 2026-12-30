@@ -32,6 +32,15 @@
           "style": "diamond",
           "leading_diamond": "<transparent,background></>",
           "trailing_diamond": "",
+          "foreground": "#f2f3f8",
+          "background": "p:slate",
+          "template": "{{ if .Env.CLAUDE_IDLE }} 󰒲 idle {{ .Env.CLAUDE_IDLE }} {{ end }}"
+        },
+        {
+          "type": "claude",
+          "style": "diamond",
+          "leading_diamond": "<transparent,background></>",
+          "trailing_diamond": "",
           "foreground": "#000000",
           "background": "p:orange",
           "template": "  {{ if eq .CWD .Env.HOME }}~{{ else }}{{ base .CWD }}{{ end }} "
@@ -70,7 +79,7 @@
           "trailing_diamond": "",
           "foreground": "#000000",
           "background": "p:green",
-          "template": "{{ if or .Cost.TotalLinesAdded .Cost.TotalLinesRemoved }}  +{{ .Cost.TotalLinesAdded }} -{{ .Cost.TotalLinesRemoved }} {{ end }}"
+          "template": "{{ if .Env.CLAUDE_GIT_CHANGES }}  {{ .Env.CLAUDE_GIT_CHANGES }} {{ end }}"
         },
         {
           "type": "claude",
@@ -79,7 +88,7 @@
           "trailing_diamond": "",
           "foreground": "#FFFFFF",
           "background": "p:pink",
-          "template": "{{ if .PR }}{{ if .PR.Number }}  #{{ .PR.Number }}{{ if .PR.ReviewState }} {{ .PR.ReviewState }}{{ end }} {{ end }}{{ end }}"
+          "template": "{{ if and .PR (not .Env.CLAUDE_PR_HIDE) }}{{ if .PR.Number }}  #{{ .PR.Number }}{{ if .PR.ReviewState }} {{ .PR.ReviewState }}{{ end }} {{ end }}{{ end }}"
         },
         {
           "type": "claude",
@@ -89,15 +98,6 @@
           "foreground": "#f2f3f8",
           "background": "p:gray",
           "template": "  {{ $s := div .Cost.TotalDurationMS 1000 }}{{ $d := div $s 86400 }}{{ $h := mod (div $s 3600) 24 }}{{ $m := mod (div $s 60) 60 }}{{ if $d }}{{ $d }}d {{ $h }}h{{ else if $h }}{{ $h }}h {{ $m }}m{{ else if $m }}{{ $m }}m {{ mod $s 60 }}s{{ else }}{{ $s }}s{{ end }} "
-        },
-        {
-          "type": "claude",
-          "style": "diamond",
-          "leading_diamond": "<transparent,background></>",
-          "trailing_diamond": "",
-          "foreground": "#f2f3f8",
-          "background": "p:slate",
-          "template": "{{ if .Env.CLAUDE_IDLE }} 󰒲 idle {{ .Env.CLAUDE_IDLE }} {{ end }}"
         }
       ]
     }

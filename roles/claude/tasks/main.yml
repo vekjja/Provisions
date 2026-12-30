@@ -1,0 +1,39 @@
+---
+# Claude Code status line: the oh-my-posh theme, the wrapper script that feeds
+# it, and the /statusline-reset command. All are linked into this checkout,
+# then settings.json is pointed at the wrapper. Needs jq and oh-my-posh, which
+# the packages and shell roles install.
+
+- name: Set up the Claude Code status line
+  when: claude_statusline | default(false) | bool
+  block:
+    - name: Create status line directories
+      ansible.builtin.file:
+        path: "{{ ansible_facts['user_dir'] }}/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - .config/ohmyposh
+        - .claude/statusline
+        - .claude/commands
+
+    - name: Link status line files
+      ansible.builtin.file:
+        src: "{{ (claude_assets_dir ~ '/' ~ item.src) | realpath }}"
+        dest: "{{ ansible_facts['user_dir'] }}/{{ item.dest }}"
+        state: link
+        force: true
+        follow: false
+      loop:
+        - { src: themes/oh-my-posh/claude.omp.json, dest: .config/ohmyposh/claude.omp.json }
+        - { src: claude/statusline/statusline.sh, dest: .claude/statusline/statusline.sh }
+        - { src: claude/statusline/reset.sh, dest: .claude/statusline/reset.sh }
+        - { src: claude/commands/statusline-reset.md, dest: .claude/commands/statusline-reset.md }
+      loop_control:
+        label: "{{ item.dest }}"
+
+    - name: Point Claude Code settings at the status line script
+      ansible.builtin.command:
+        cmd: "{{ ansible_facts['user_dir'] }}/.claude/statusline/reset.sh"
+      register: claude_statusline_reset
+      changed_when: "'unchanged' not in claude_statusline_reset.stdout"
