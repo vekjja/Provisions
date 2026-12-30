@@ -71,7 +71,7 @@
           "trailing_diamond": "",
           "foreground": "#000000",
           "background": "p:yellow",
-          "template": "{{ if .FiveHourResetsIn }}  5h {{ $c := int (default \"0\" .Env.COLUMNS) }}{{ $n := 0 }}{{ if ge $c 150 }}{{ $n = 5 }}{{ else if ge $c 125 }}{{ $n = 3 }}{{ end }}{{ if $n }}{{ $f := int (min $n (div (add (mul (int .FiveHourUsage.String) $n) 50) 100)) }}{{ repeat $f \"▰\" }}{{ repeat (int (sub $n $f)) \"▱\" }} {{ end }}{{ .FiveHourUsage.String }}% {{ end }}"
+          "template": "{{ if .FiveHourResetsIn }}  5h {{ $c := int (default \"0\" .Env.COLUMNS) }}{{ $n := 0 }}{{ if ge $c 150 }}{{ $n = 5 }}{{ else if ge $c 125 }}{{ $n = 3 }}{{ end }}{{ if $n }}{{ $f := int (min $n (div (add (mul (int .FiveHourUsage.String) $n) 50) 100)) }}{{ repeat $f \"▰\" }}{{ repeat (int (sub $n $f)) \"▱\" }} {{ end }}{{ .FiveHourUsage.String }}%{{ if ge $c 170 }} ↻ {{ .FiveHourResetsAt | date \"3:04PM\" }}{{ end }} {{ end }}"
         },
         {
           "type": "claude",
@@ -80,7 +80,7 @@
           "trailing_diamond": "",
           "foreground": "#000000",
           "background": "p:amber",
-          "template": "{{ if and .SevenDayResetsIn (contains \"fable\" (lower .Model.ID)) }}  7d {{ $c := int (default \"0\" .Env.COLUMNS) }}{{ $n := 0 }}{{ if ge $c 150 }}{{ $n = 5 }}{{ else if ge $c 125 }}{{ $n = 3 }}{{ end }}{{ if $n }}{{ $f := int (min $n (div (add (mul (int .SevenDayUsage.String) $n) 50) 100)) }}{{ repeat $f \"▰\" }}{{ repeat (int (sub $n $f)) \"▱\" }} {{ end }}{{ .SevenDayUsage.String }}% {{ end }}"
+          "template": "{{ if .Env.CLAUDE_SCOPED_PCT }}  {{ .Env.CLAUDE_SCOPED_NAME }} {{ $c := int (default \"0\" .Env.COLUMNS) }}{{ $n := 0 }}{{ if ge $c 150 }}{{ $n = 5 }}{{ else if ge $c 125 }}{{ $n = 3 }}{{ end }}{{ if $n }}{{ $f := int (min $n (div (add (mul (int .Env.CLAUDE_SCOPED_PCT) $n) 50) 100)) }}{{ repeat $f \"▰\" }}{{ repeat (int (sub $n $f)) \"▱\" }} {{ end }}{{ .Env.CLAUDE_SCOPED_PCT }}%{{ if and (ge $c 170) .Env.CLAUDE_SCOPED_RESET }} ↻ {{ toDate \"2006-01-02T15:04:05Z07:00\" .Env.CLAUDE_SCOPED_RESET | date \"Mon 3:04PM\" }}{{ end }} {{ end }}"
         },
         {
           "type": "claude",

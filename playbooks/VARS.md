@@ -180,6 +180,7 @@ How it behaves:
 - Links the theme (`assets/themes/oh-my-posh/claude.omp.json`), the wrapper and reset scripts (`assets/claude/statusline/`) and the `/statusline-reset` command (`assets/claude/commands/`) into `~/.config/ohmyposh` and `~/.claude`.
 - Runs `reset.sh`, which sets `statusLine` in `~/.claude/settings.json` to the wrapper. It changes nothing when the setting is already right, and backs the file up first when it is not.
 - Needs `jq` (in `unix_packages`) and Oh My Posh (installed by the `shell` role). `gh` is optional: with it, a merged or closed pull request is hidden.
+- The per-model weekly limit (the "Fable" row in Settings > Usage) is read from Claude Code's own `~/.claude/usage-cache.json`. That file is internal to Claude Code; when it is missing or stale the segment is left out.
 
 ---
 

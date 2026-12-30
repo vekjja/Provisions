@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# Claude Code status line: renders the oh-my-posh theme and hands it three
-# values that Claude Code's own data does not give reliably:
-#   CLAUDE_IDLE         time since the session transcript last changed (1m and up)
-#   CLAUDE_GIT_CHANGES  uncommitted lines in the current folder's repo, as "+12 -3"
-#   CLAUDE_PR_HIDE      1 when GitHub says the session's pull request is not open
+# Claude Code status line: renders the oh-my-posh theme and hands it the
+# values that Claude Code's own data does not give, or not reliably:
+#   CLAUDE_IDLE          time since the session transcript last changed (1m and up)
+#   CLAUDE_GIT_CHANGES   uncommitted lines in the current folder's repo, as "+12 -3"
+#   CLAUDE_PR_HIDE       1 when GitHub says the session's pull request is not open
+#   CLAUDE_SCOPED_NAME   weekly limit that applies only to the session's model
+#   CLAUDE_SCOPED_PCT    (the "Fable" row in Settings > Usage): its name, percent
+#   CLAUDE_SCOPED_RESET  used and reset time
 theme="${CLAUDE_STATUSLINE_THEME:-$HOME/.config/ohmyposh/claude.omp.json}"
 input=$(cat)
 
@@ -65,6 +68,31 @@ https://github.com/*/pull/*)
   ;;
 esac
 
+# Claude Code only passes the 5-hour and all-models weekly limits. The limit
+# for one model lives in Claude Code's own usage cache, an internal file whose
+# format may change: the segment is simply left out when the file is missing,
+# older than an hour, has no limit for this model, or jq is not installed.
+scoped_name="" scoped_pct="" scoped_reset=""
+usage_cache="$HOME/.claude/usage-cache.json"
+model=$(field display_name)
+if [ -n "$model" ] && [ -f "$usage_cache" ] && command -v jq >/dev/null 2>&1; then
+  scoped=$(jq -r --arg model "$model" --argjson now "$(date +%s)" '
+    select((.fetchedAt // 0) / 1000 > $now - 3600)
+    | [.data.limits[]?
+        | select(.kind == "weekly_scoped" and .scope.model.display_name != null)
+        | select(.scope.model.display_name as $name
+            | $model | ascii_downcase | startswith($name | ascii_downcase))][0]
+    | select(. != null)
+    | [.scope.model.display_name, (.percent | tostring), (.resets_at // "")] | join("|")
+  ' "$usage_cache" 2>/dev/null)
+  if [ -n "$scoped" ]; then
+    IFS='|' read -r scoped_name scoped_pct scoped_reset <<EOT
+$scoped
+EOT
+  fi
+fi
+
 printf '%s' "$input" |
   CLAUDE_IDLE="$idle" CLAUDE_GIT_CHANGES="$changes" CLAUDE_PR_HIDE="$pr_hide" \
+    CLAUDE_SCOPED_NAME="$scoped_name" CLAUDE_SCOPED_PCT="$scoped_pct" CLAUDE_SCOPED_RESET="$scoped_reset" \
     "$HOME/.local/bin/oh-my-posh" claude --config "$theme"
