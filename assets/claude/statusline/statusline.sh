@@ -8,6 +8,8 @@
 #   CLAUDE_SCOPED_PCT    (the "Fable" row in Settings > Usage): its name, percent
 #   CLAUDE_SCOPED_RESET  used and reset time
 theme="${CLAUDE_STATUSLINE_THEME:-$HOME/.config/ohmyposh/claude.omp.json}"
+# oh-my-posh comes from PATH, else from the shell role's folder or Homebrew's.
+PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
 input=$(cat)
 
 # String value of a JSON key. Enough for the plain paths and URLs read here.
@@ -95,4 +97,4 @@ fi
 printf '%s' "$input" |
   CLAUDE_IDLE="$idle" CLAUDE_GIT_CHANGES="$changes" CLAUDE_PR_HIDE="$pr_hide" \
     CLAUDE_SCOPED_NAME="$scoped_name" CLAUDE_SCOPED_PCT="$scoped_pct" CLAUDE_SCOPED_RESET="$scoped_reset" \
-    "$HOME/.local/bin/oh-my-posh" claude --config "$theme"
+    oh-my-posh claude --config "$theme"

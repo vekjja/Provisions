@@ -9,7 +9,9 @@ script="$HOME/.claude/statusline/statusline.sh"
 theme="$HOME/.config/ohmyposh/claude.omp.json"
 [ -x "$script" ] || { echo "missing $script"; exit 1; }
 [ -f "$theme" ] || { echo "missing $theme"; exit 1; }
-[ -x "$HOME/.local/bin/oh-my-posh" ] || { echo "missing $HOME/.local/bin/oh-my-posh"; exit 1; }
+# Same lookup as statusline.sh: PATH first, then the shell role's and Homebrew's folders.
+PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
+command -v oh-my-posh >/dev/null 2>&1 || { echo "missing oh-my-posh (not on PATH, in ~/.local/bin or in Homebrew)"; exit 1; }
 
 # refreshInterval keeps the clock and the idle timer ticking while a session sits.
 want=$(jq -cn --arg c "$script" '{"type":"command","command":$c,"refreshInterval":30}')
