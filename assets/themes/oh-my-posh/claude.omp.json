@@ -8,7 +8,8 @@
     "yellow": "#ffaf00",
     "magenta": "#ff00ff",
     "orange": "#ff8c42",
-    "slate": "#5f6a87"
+    "slate": "#5f6a87",
+    "amber": "#ffd166"
   },
   "blocks": [
     {
@@ -71,6 +72,15 @@
           "foreground": "#000000",
           "background": "p:yellow",
           "template": "{{ if .FiveHourResetsIn }}  5h {{ $c := int (default \"0\" .Env.COLUMNS) }}{{ $n := 0 }}{{ if ge $c 150 }}{{ $n = 5 }}{{ else if ge $c 125 }}{{ $n = 3 }}{{ end }}{{ if $n }}{{ $f := int (min $n (div (add (mul (int .FiveHourUsage.String) $n) 50) 100)) }}{{ repeat $f \"▰\" }}{{ repeat (int (sub $n $f)) \"▱\" }} {{ end }}{{ .FiveHourUsage.String }}% {{ end }}"
+        },
+        {
+          "type": "claude",
+          "style": "diamond",
+          "leading_diamond": "<transparent,background></>",
+          "trailing_diamond": "",
+          "foreground": "#000000",
+          "background": "p:amber",
+          "template": "{{ if and .SevenDayResetsIn (contains \"fable\" (lower .Model.ID)) }}  7d {{ $c := int (default \"0\" .Env.COLUMNS) }}{{ $n := 0 }}{{ if ge $c 150 }}{{ $n = 5 }}{{ else if ge $c 125 }}{{ $n = 3 }}{{ end }}{{ if $n }}{{ $f := int (min $n (div (add (mul (int .SevenDayUsage.String) $n) 50) 100)) }}{{ repeat $f \"▰\" }}{{ repeat (int (sub $n $f)) \"▱\" }} {{ end }}{{ .SevenDayUsage.String }}% {{ end }}"
         },
         {
           "type": "claude",
