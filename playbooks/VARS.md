@@ -180,7 +180,7 @@ How it behaves:
 - Links the theme (`assets/themes/oh-my-posh/claude.omp.json`), the wrapper and reset scripts (`assets/claude/statusline/`) and the `/statusline-reset` command (`assets/claude/commands/`) into `~/.config/ohmyposh` and `~/.claude`.
 - Runs `reset.sh`, which sets `statusLine` in `~/.claude/settings.json` to the wrapper. It changes nothing when the setting is already right, and backs the file up first when it is not.
 - Needs `jq` (in `unix_packages`) and Oh My Posh: on `PATH`, in `~/.local/bin` (where the `shell` role installs it) or in Homebrew. `gh` is optional: with it, a merged or closed pull request is hidden.
-- The per-model weekly limit (the "Fable" row in Settings > Usage) is read from Claude Code's own `~/.claude/usage-cache.json`. That file is internal to Claude Code; when it is missing or stale the segment is left out.
+- The per-model weekly limit (the "Fable" row in `/usage`) is read from Claude Code's own config file, `~/.claude.json`, where it keeps the figures of its last usage request under `cachedUsageUtilization`. That key is internal and undocumented. Claude Code rewrites it only when `/usage` runs, so the wrapper runs `claude -p /usage --safe-mode --no-session-persistence` in the background every 5 minutes, for subscribers only. That makes no model request and costs nothing. If the refresh stops working, the last figure is shown until that week's reset, marked with its age once it is an hour old ("16% (5h ago)"). When there is no figure for the week, a Fable session shows the all-models weekly limit as "7d" instead.
 
 ---
 
