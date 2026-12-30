@@ -6,7 +6,9 @@
     "pink": "#e7357c",
     "green": "#35e7b7",
     "yellow": "#ffaf00",
-    "magenta": "#ff00ff"
+    "magenta": "#ff00ff",
+    "orange": "#ff8c42",
+    "slate": "#5f6a87"
   },
   "blocks": [
     {
@@ -30,6 +32,15 @@
           "style": "diamond",
           "leading_diamond": "<transparent,background></>",
           "trailing_diamond": "",
+          "foreground": "#000000",
+          "background": "p:orange",
+          "template": "  {{ if eq .CWD .Env.HOME }}~{{ else }}{{ base .CWD }}{{ end }} "
+        },
+        {
+          "type": "claude",
+          "style": "diamond",
+          "leading_diamond": "<transparent,background></>",
+          "trailing_diamond": "",
           "foreground": "#FFFFFF",
           "background": "p:magenta",
           "template": " 󰯉 {{ .Model.DisplayName }}{{ if .Effort }}{{ if .Effort.Level }} · {{ .Effort.Level }}{{ end }}{{ end }} "
@@ -41,7 +52,7 @@
           "trailing_diamond": "",
           "foreground": "#000000",
           "background": "p:blue",
-          "template": "  {{ .TokenGaugeUsed }} {{ .TokenUsagePercent.String }}% "
+          "template": "  {{ $c := int (default \"0\" .Env.COLUMNS) }}{{ $n := 0 }}{{ if ge $c 150 }}{{ $n = 5 }}{{ else if ge $c 125 }}{{ $n = 3 }}{{ end }}{{ if $n }}{{ $f := int (min $n (div (add (mul (int .TokenUsagePercent.String) $n) 50) 100)) }}{{ repeat $f \"▰\" }}{{ repeat (int (sub $n $f)) \"▱\" }} {{ end }}{{ .TokenUsagePercent.String }}% "
         },
         {
           "type": "claude",
@@ -50,7 +61,7 @@
           "trailing_diamond": "",
           "foreground": "#000000",
           "background": "p:yellow",
-          "template": "{{ if .FiveHourResetsIn }}  5h {{ .FiveHourGauge }} {{ .FiveHourUsage.String }}% {{ end }}"
+          "template": "{{ if .FiveHourResetsIn }}  5h {{ $c := int (default \"0\" .Env.COLUMNS) }}{{ $n := 0 }}{{ if ge $c 150 }}{{ $n = 5 }}{{ else if ge $c 125 }}{{ $n = 3 }}{{ end }}{{ if $n }}{{ $f := int (min $n (div (add (mul (int .FiveHourUsage.String) $n) 50) 100)) }}{{ repeat $f \"▰\" }}{{ repeat (int (sub $n $f)) \"▱\" }} {{ end }}{{ .FiveHourUsage.String }}% {{ end }}"
         },
         {
           "type": "claude",
@@ -77,7 +88,16 @@
           "trailing_diamond": "",
           "foreground": "#f2f3f8",
           "background": "p:gray",
-          "template": "  {{ .FormattedCost }}  {{ .FormattedDuration }} "
+          "template": "  {{ $s := div .Cost.TotalDurationMS 1000 }}{{ $d := div $s 86400 }}{{ $h := mod (div $s 3600) 24 }}{{ $m := mod (div $s 60) 60 }}{{ if $d }}{{ $d }}d {{ $h }}h{{ else if $h }}{{ $h }}h {{ $m }}m{{ else if $m }}{{ $m }}m {{ mod $s 60 }}s{{ else }}{{ $s }}s{{ end }} "
+        },
+        {
+          "type": "claude",
+          "style": "diamond",
+          "leading_diamond": "<transparent,background></>",
+          "trailing_diamond": "",
+          "foreground": "#f2f3f8",
+          "background": "p:slate",
+          "template": "{{ if .Env.CLAUDE_IDLE }} 󰒲 idle {{ .Env.CLAUDE_IDLE }} {{ end }}"
         }
       ]
     }
