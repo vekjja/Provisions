@@ -12,6 +12,7 @@
     - { role: nerd_fonts, tags: [nerd-fonts] }
     - { role: shell, tags: [shell] }
     - { role: files, tags: [files] }
+    - { role: claude, tags: [claude] }
     - { role: fstab, tags: [fstab] }
     - { role: hostname, tags: [hostname] }
     - { role: golang, tags: [go] }

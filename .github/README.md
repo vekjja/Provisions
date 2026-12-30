@@ -35,7 +35,7 @@ The same flags work with the one-liner (`bash -s -- -n GameBox -t packages`).
 
 ## 🧩 Tags (what you can run)
 
-- **💻 Workstation**: `packages`, `casks`, `wakeonlan`, `nerd-fonts`, `shell`, `files`, `fstab`, `hostname`, `go`
+- **💻 Workstation**: `packages`, `casks`, `wakeonlan`, `nerd-fonts`, `shell`, `files`, `claude`, `fstab`, `hostname`, `go`
 - **🧪 Homelab/remote**: `config`, `filesystem`, `network`, `ufw`, `static-ip`, `wireguard`, `get-client-configs`, `k3s`, `kubeconfig`, `k3s-tools`, `smb`, `nfs`
 
 ## 🛰️ Remote host provisioning

@@ -6,7 +6,10 @@
     "pink": "#e7357c",
     "green": "#35e7b7",
     "yellow": "#ffaf00",
-    "magenta": "#ff00ff"
+    "magenta": "#ff00ff",
+    "orange": "#ff8c42",
+    "slate": "#5f6a87",
+    "amber": "#ffd166"
   },
   "blocks": [
     {
@@ -22,8 +25,26 @@
           "background": "p:gray",
           "template": "  {{ .CurrentDate | date .Format }} ",
           "options": {
-            "time_format": "3:04 PM"
+            "time_format": "Mon Jan 2  3:04 PM"
           }
+        },
+        {
+          "type": "claude",
+          "style": "diamond",
+          "leading_diamond": "<transparent,background></>",
+          "trailing_diamond": "",
+          "foreground": "#f2f3f8",
+          "background": "p:slate",
+          "template": "{{ if .Env.CLAUDE_IDLE }} 󰒲 idle {{ .Env.CLAUDE_IDLE }} {{ end }}"
+        },
+        {
+          "type": "claude",
+          "style": "diamond",
+          "leading_diamond": "<transparent,background></>",
+          "trailing_diamond": "",
+          "foreground": "#000000",
+          "background": "p:orange",
+          "template": "  {{ if eq .CWD .Env.HOME }}~{{ else }}{{ base .CWD }}{{ end }} "
         },
         {
           "type": "claude",
@@ -41,7 +62,7 @@
           "trailing_diamond": "",
           "foreground": "#000000",
           "background": "p:blue",
-          "template": "  {{ .TokenGaugeUsed }} {{ .TokenUsagePercent.String }}% "
+          "template": "  {{ $c := int (default \"0\" .Env.COLUMNS) }}{{ $n := 0 }}{{ if ge $c 150 }}{{ $n = 5 }}{{ else if ge $c 125 }}{{ $n = 3 }}{{ end }}{{ if $n }}{{ $f := int (min $n (div (add (mul (int .TokenUsagePercent.String) $n) 50) 100)) }}{{ repeat $f \"▰\" }}{{ repeat (int (sub $n $f)) \"▱\" }} {{ end }}{{ .TokenUsagePercent.String }}% "
         },
         {
           "type": "claude",
@@ -50,7 +71,16 @@
           "trailing_diamond": "",
           "foreground": "#000000",
           "background": "p:yellow",
-          "template": "{{ if .FiveHourResetsIn }}  5h {{ .FiveHourGauge }} {{ .FiveHourUsage.String }}% {{ end }}"
+          "template": "{{ if .FiveHourResetsIn }}  5h {{ $c := int (default \"0\" .Env.COLUMNS) }}{{ $n := 0 }}{{ if ge $c 150 }}{{ $n = 5 }}{{ else if ge $c 125 }}{{ $n = 3 }}{{ end }}{{ if $n }}{{ $f := int (min $n (div (add (mul (int .FiveHourUsage.String) $n) 50) 100)) }}{{ repeat $f \"▰\" }}{{ repeat (int (sub $n $f)) \"▱\" }} {{ end }}{{ .FiveHourUsage.String }}%{{ if ge $c 170 }} ↻ {{ .FiveHourResetsAt | date \"3:04PM\" }}{{ end }} {{ end }}"
+        },
+        {
+          "type": "claude",
+          "style": "diamond",
+          "leading_diamond": "<transparent,background></>",
+          "trailing_diamond": "",
+          "foreground": "#000000",
+          "background": "p:amber",
+          "template": "{{ if .Env.CLAUDE_SCOPED_PCT }}  {{ .Env.CLAUDE_SCOPED_NAME }} {{ $c := int (default \"0\" .Env.COLUMNS) }}{{ $n := 0 }}{{ if ge $c 150 }}{{ $n = 5 }}{{ else if ge $c 125 }}{{ $n = 3 }}{{ end }}{{ if $n }}{{ $f := int (min $n (div (add (mul (int .Env.CLAUDE_SCOPED_PCT) $n) 50) 100)) }}{{ repeat $f \"▰\" }}{{ repeat (int (sub $n $f)) \"▱\" }} {{ end }}{{ .Env.CLAUDE_SCOPED_PCT }}%{{ if and (ge $c 170) .Env.CLAUDE_SCOPED_RESET }} ↻ {{ toDate \"2006-01-02T15:04:05Z07:00\" .Env.CLAUDE_SCOPED_RESET | date \"Mon 3:04PM\" }}{{ end }} {{ end }}"
         },
         {
           "type": "claude",
@@ -59,7 +89,7 @@
           "trailing_diamond": "",
           "foreground": "#000000",
           "background": "p:green",
-          "template": "{{ if or .Cost.TotalLinesAdded .Cost.TotalLinesRemoved }}  +{{ .Cost.TotalLinesAdded }} -{{ .Cost.TotalLinesRemoved }} {{ end }}"
+          "template": "{{ if .Env.CLAUDE_GIT_CHANGES }}  {{ .Env.CLAUDE_GIT_CHANGES }} {{ end }}"
         },
         {
           "type": "claude",
@@ -68,7 +98,7 @@
           "trailing_diamond": "",
           "foreground": "#FFFFFF",
           "background": "p:pink",
-          "template": "{{ if .PR }}{{ if .PR.Number }}  #{{ .PR.Number }}{{ if .PR.ReviewState }} {{ .PR.ReviewState }}{{ end }} {{ end }}{{ end }}"
+          "template": "{{ if and .PR (not .Env.CLAUDE_PR_HIDE) }}{{ if .PR.Number }}  #{{ .PR.Number }}{{ if .PR.ReviewState }} {{ .PR.ReviewState }}{{ end }} {{ end }}{{ end }}"
         },
         {
           "type": "claude",
@@ -77,7 +107,7 @@
           "trailing_diamond": "",
           "foreground": "#f2f3f8",
           "background": "p:gray",
-          "template": "  {{ .FormattedCost }}  {{ .FormattedDuration }} "
+          "template": "  {{ $s := div .Cost.TotalDurationMS 1000 }}{{ $d := div $s 86400 }}{{ $h := mod (div $s 3600) 24 }}{{ $m := mod (div $s 60) 60 }}{{ if $d }}{{ $d }}d {{ $h }}h{{ else if $h }}{{ $h }}h {{ $m }}m{{ else if $m }}{{ $m }}m {{ mod $s 60 }}s{{ else }}{{ $s }}s{{ end }} "
         }
       ]
     }
