@@ -11,7 +11,7 @@ fi
 
 
 ## Go
-export GOROOT=/usr/local/go
+#export GOROOT=/usr/local/go
 
 
 ## Aliases
