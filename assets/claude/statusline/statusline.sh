@@ -21,7 +21,10 @@ field() {
 idle=""
 transcript=$(field transcript_path)
 if [ -n "$transcript" ] && [ -f "$transcript" ]; then
-  modified=$(stat -f %m "$transcript" 2>/dev/null || stat -c %Y "$transcript" 2>/dev/null)
+  # GNU stat first: on Linux `stat -f` means the filesystem and prints its
+  # details before failing, which would end up in the number. BSD stat (macOS)
+  # rejects -c without printing anything.
+  modified=$(stat -c %Y "$transcript" 2>/dev/null || stat -f %m "$transcript" 2>/dev/null)
   if [ -n "$modified" ]; then
     s=$(($(date +%s) - modified))
     if [ "$s" -ge 3600 ]; then

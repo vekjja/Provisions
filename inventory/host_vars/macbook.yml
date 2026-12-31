@@ -26,6 +26,7 @@ casks:
   - visual-studio-code
 
 packages:
+  - gh
   - helm
   - iterm2
   - k9s
