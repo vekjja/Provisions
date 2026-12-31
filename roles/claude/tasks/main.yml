@@ -32,6 +32,66 @@
       loop_control:
         label: "{{ item.dest }}"
 
+    # The theme uses fields (the pull request) that older Oh My Posh releases
+    # lack, and the shell role never upgrades a copy that is already there.
+    # Render the theme once: a segment the binary cannot fill in prints an
+    # error text in its place instead of failing.
+    - name: Find the Oh My Posh the status line will use
+      ansible.builtin.shell:
+        cmd: command -v oh-my-posh
+        executable: /bin/bash
+      environment:
+        PATH: "{{ claude_statusline_path }}"
+      register: claude_statusline_omp
+      changed_when: false
+      failed_when: false
+
+    - name: Stop when Oh My Posh is not installed
+      ansible.builtin.assert:
+        that: claude_statusline_omp.rc == 0
+        fail_msg: >-
+          oh-my-posh is not on PATH, in ~/.local/bin or in Homebrew.
+          Run the shell role first (--tags shell).
+        quiet: true
+
+    - name: Check Oh My Posh can render the theme
+      ansible.builtin.command:
+        cmd: "{{ claude_statusline_omp.stdout }} claude --config {{ ansible_facts['user_dir'] }}/.config/ohmyposh/claude.omp.json"
+        stdin: "{{ claude_statusline_sample | to_json }}"
+      register: claude_statusline_render
+      changed_when: false
+      failed_when: false
+
+    - name: Upgrade an Oh My Posh that is too old for the theme
+      when: claude_statusline_render.rc != 0 or claude_statusline_broken in claude_statusline_render.stdout
+      block:
+        # The copy the shell role installed, on Linux and macOS alike.
+        - name: Upgrade Oh My Posh in ~/.local/bin
+          ansible.builtin.shell:
+            cmd: set -o pipefail && curl -fsSL https://ohmyposh.dev/install.sh | bash -s -- -d "{{ ansible_facts['user_dir'] }}/.local/bin"
+            executable: /bin/bash
+          changed_when: true
+          when: claude_statusline_omp.stdout == ansible_facts['user_dir'] ~ '/.local/bin/oh-my-posh'
+
+        - name: Upgrade Oh My Posh with Homebrew
+          community.general.homebrew:
+            name: oh-my-posh
+            state: latest
+            update_homebrew: true
+          when:
+            - ansible_facts['os_family'] == 'Darwin'
+            - claude_statusline_omp.stdout != ansible_facts['user_dir'] ~ '/.local/bin/oh-my-posh'
+
+        - name: Check the theme renders now
+          ansible.builtin.command:
+            cmd: "{{ claude_statusline_omp.stdout }} claude --config {{ ansible_facts['user_dir'] }}/.config/ohmyposh/claude.omp.json"
+            stdin: "{{ claude_statusline_sample | to_json }}"
+          register: claude_statusline_rerender
+          changed_when: false
+          failed_when: >-
+            claude_statusline_rerender.rc != 0
+            or claude_statusline_broken in claude_statusline_rerender.stdout
+
     - name: Point Claude Code settings at the status line script
       ansible.builtin.command:
         cmd: "{{ ansible_facts['user_dir'] }}/.claude/statusline/reset.sh"

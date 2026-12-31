@@ -1,2 +1,11 @@
 ---
 claude_assets_dir: "{{ playbook_dir }}/../assets"
+
+# Same lookup as statusline.sh: PATH first, then the shell role's folder and Homebrew's.
+claude_statusline_path: "{{ ansible_facts['env']['PATH'] }}:{{ ansible_facts['user_dir'] }}/.local/bin:/opt/homebrew/bin:/usr/local/bin"
+# What Oh My Posh prints in place of a segment it cannot render.
+claude_statusline_broken: unable to create text based on template
+# Stand-in for the data Claude Code sends the status line.
+claude_statusline_sample:
+  model: { display_name: Fable }
+  pr: { number: 1, url: "https://github.com/example/example/pull/1" }

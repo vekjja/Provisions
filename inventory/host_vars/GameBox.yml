@@ -4,6 +4,7 @@ hostname: GameBox
 packages:
   - awscli2
   - cifs-utils
+  - gh
   - gparted
   - helm
   - piper
@@ -13,6 +14,7 @@ k9s: true
 kubectl: true
 wakeonlan: true
 google_chrome: true
+claude_statusline: true
 appimages: /mnt/ssd/X/Applications
 
 files:
