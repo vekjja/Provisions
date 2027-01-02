@@ -1,5 +1,7 @@
 ---
-ansible_python_interpreter: /opt/homebrew/bin/python3.14
+# The Python that runs Ansible: always there, whatever version Homebrew ships
+# and wherever it lives (/opt/homebrew on Apple silicon, /usr/local on Intel).
+ansible_python_interpreter: "{{ ansible_playbook_python }}"
 
 claude_statusline: true
 
@@ -28,7 +30,6 @@ casks:
 packages:
   - gh
   - helm
-  - iterm2
   - k9s
   - kubectl
   - kubectx

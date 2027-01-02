@@ -7,7 +7,7 @@ Your personal “push-button” setup for **workstations** (local) and **servers
 ### 🍎 macOS / 🐧 Linux (one-liner)
 
 This bootstrap will:
-- Install **Git** and **Ansible** when they are missing (Homebrew on macOS, `dnf` on Fedora/RHEL, `apt` on Debian/Ubuntu)
+- Install **Git** and **Ansible** when they are missing (Homebrew on macOS, `dnf` on Fedora/RHEL, `apt` on Debian/Ubuntu), and **Homebrew** itself on a Mac without it
 - Use the checkout you launched it from. The one-liner clones to `~/git/Provisions` on a new machine
 - Run the **local** playbook limited to the inventory host that matches this machine
 
@@ -21,7 +21,7 @@ On a machine that is already cloned, run it from the repo:
 ./scripts/provision.sh
 ```
 
-The local inventory group uses `ansible_connection=local` for every host, so the script always passes `--limit`. It matches `hostname -s` to `inventory/hosts.yml` (for example `GameBox`).
+The local inventory group uses `ansible_connection=local` for every host, so the script always passes `--limit`. It matches `hostname -s` to `inventory/hosts.yml` (for example `GameBox`); a Mac with any other name runs as `macbook`.
 
 ### 🎛️ Custom arguments
 
@@ -40,7 +40,7 @@ The same flags work with the one-liner (`bash -s -- -n GameBox -t packages`).
 
 ## 🛰️ Remote host provisioning
 
-Remote mode runs `playbooks/provision.yml` against one host in the `remote` group. Connection details (`ansible_host`, `ansible_user`, SSH key) are in `inventory/host_vars/<host>.yml`. Hosts with vaulted values (`mini-cloud`) also need the gitignored password in `./vault_password`.
+Remote mode runs `playbooks/provision.yml` against one host in the `remote` group. Connection details (`ansible_host`, `ansible_user`, SSH key) are in `inventory/host_vars/<host>.yml`. Only the roles that use a vaulted value (`smb`, `k3s-tools`) need the gitignored password in `./vault_password`.
 
 ```bash
 ./scripts/provision.sh -r -n mini-cloud

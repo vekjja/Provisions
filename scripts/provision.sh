@@ -73,8 +73,40 @@ os_label() {
   printf '%s\n' "$name"
 }
 
+# Run a command that prompts (sudo, "Press RETURN") on the terminal. A curl|bash
+# install has this script on stdin, which the command would otherwise read.
+run_on_tty() {
+  if ( : </dev/tty ) 2>/dev/null; then
+    "$@" </dev/tty
+  else
+    "$@"
+  fi
+}
+
+# The macOS roles install everything with Homebrew, so a Mac needs it even when
+# git and ansible are already there. Its installer also installs the Xcode
+# Command Line Tools, which the /usr/bin/git on a new Mac is only a stub for.
+ensure_brew() {
+  ensure_brew_path
+  if is_installed brew; then
+    return 0
+  fi
+  echo "Homebrew not found. Installing Homebrew..."
+  local installer
+  installer="$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  run_on_tty /bin/bash -c "$installer"
+  ensure_brew_path
+  if ! is_installed brew; then
+    echo "Homebrew did not install. See the output above, then rerun."
+    exit 1
+  fi
+}
+
 install_prerequisites() {
   local missing=()
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    ensure_brew
+  fi
   is_installed git || missing+=(git)
   is_installed ansible-playbook || missing+=(ansible)
   if [[ ${#missing[@]} -eq 0 ]]; then
@@ -84,12 +116,6 @@ install_prerequisites() {
   echo "Installing: ${missing[*]}"
   case "$(uname -s)" in
   Darwin)
-    ensure_brew_path
-    if ! is_installed brew; then
-      echo "Homebrew not found. Installing Homebrew..."
-      /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-      ensure_brew_path
-    fi
     brew install "${missing[@]}"
     ;;
   Linux)
@@ -191,17 +217,6 @@ fi
 echo "Installing Ansible collections from requirements.yml"
 ansible-galaxy collection install -r requirements.yml >/dev/null
 
-# ansible.cfg reads the vault password from ./vault_password (gitignored).
-# A new machine has none: give Ansible a placeholder so hosts without vaulted
-# values (everything except mini-cloud's Samba password) still run.
-if [[ ! -f "${repo_root}/vault_password" ]]; then
-  placeholder="$(mktemp)"
-  chmod 600 "$placeholder"
-  printf '%s\n' "no-vault-password" >"$placeholder"
-  export ANSIBLE_VAULT_PASSWORD_FILE="$placeholder"
-  echo "No ./vault_password. Vaulted values (mini-cloud's Samba password) cannot be decrypted."
-fi
-
 requested="$limit"
 if [[ -z "$requested" ]]; then
   if [[ "$mode" == "remote" ]]; then
@@ -211,7 +226,12 @@ if [[ -z "$requested" ]]; then
     exit 1
   fi
   short_host="$(hostname -s 2>/dev/null || hostname)"
-  if ! limit="$(host_in_group "$short_host" local)"; then
+  if limit="$(host_in_group "$short_host" local)"; then
+    :
+  elif [[ "$(uname -s)" == "Darwin" ]] && limit="$(host_in_group macbook local)"; then
+    # A new Mac is still called something like "Kevins-MacBook-Pro".
+    echo "Hostname '${short_host}' is not in [local]. Using '${limit}' for this Mac."
+  else
     echo "Hostname '${short_host}' is not in [local]."
     echo "Pass -n <inventory-host>. Hosts in [local]:"
     list_group local
@@ -225,10 +245,4 @@ elif ! limit="$(host_in_group "$requested" "$group")"; then
 fi
 
 echo "Running: ansible-playbook${ansible_args[*]+ ${ansible_args[*]}} --limit ${limit} ${playbook}"
-# Become prompts read stdin. A curl|bash install has the script on stdin, so
-# give ansible-playbook the terminal when one is available.
-if ( : </dev/tty ) 2>/dev/null; then
-  ansible-playbook ${ansible_args[@]+"${ansible_args[@]}"} --limit "$limit" "$playbook" </dev/tty
-else
-  ansible-playbook ${ansible_args[@]+"${ansible_args[@]}"} --limit "$limit" "$playbook"
-fi
+run_on_tty ansible-playbook ${ansible_args[@]+"${ansible_args[@]}"} --limit "$limit" "$playbook"

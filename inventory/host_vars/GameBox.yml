@@ -38,14 +38,6 @@ fs_mounts:
     src: UUID=fb721a89-8d5e-4c06-bd07-519fe4876f53
     fstype: ext4
     opts: defaults,nofail,errors=remount-ro,x-systemd.device-timeout=5
-  - path: /mnt/smb/tera
-    src: //10.0.0.10/tera
-    fstype: cifs
-    opts: credentials=/home/kev/.smbcreds,uid=1000,gid=1000,_netdev,nofail,x-systemd.automount
-  - path: /mnt/smb/barracuda
-    src: //10.0.0.10/barracuda
-    fstype: cifs
-    opts: credentials=/home/kev/.smbcreds,uid=1000,gid=1000,_netdev,nofail,x-systemd.automount
 
 # firewall_rules:
 #   - { port: '22', proto: 'tcp', comment: 'SSH' }

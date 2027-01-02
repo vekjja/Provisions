@@ -8,7 +8,7 @@ This doc is the **single source of truth** for variables used by the playbooks/r
 - **`inventory/group_vars/<group>.yml`**: defaults for one group (`local`, `remote`, `k3s`)
 - **`inventory/host_vars/<host>.yml`** (or `<host>/` with several files): per-host settings, including how to connect (`ansible_host`, `ansible_user`, `ansible_ssh_private_key_file`)
 
-Host vars win over group vars. Never commit a secret in plain text: this repo is public. Encrypt the value in place with `ansible-vault encrypt_string --stdin-name <var>` and paste the result into the host's vars (see `smb_user_password` in `inventory/host_vars/mini-cloud.yml`). The password lives in `./vault_password`, which is gitignored.
+Host vars win over group vars. Never commit a secret in plain text: this repo is public. Encrypt the value in place with `ansible-vault encrypt_string --stdin-name <var>` and paste the result into the host's vars (see `smb_user_password` in `inventory/host_vars/mini-cloud.yml`). The password lives in `./vault_password`, which is gitignored; only tasks that use a vaulted value need it.
 
 > ✅ File names must match inventory names in `inventory/hosts.yml`.
 

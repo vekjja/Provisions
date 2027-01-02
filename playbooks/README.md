@@ -34,7 +34,7 @@ ansible-playbook playbooks/provision-local.yml --limit macbook --tags files
 
 ### 🛰️ Remote host
 
-Install the collections once, and put the vault password in `./vault_password` (gitignored; `ansible.cfg` reads it). Only `mini-cloud`'s Samba password is vaulted.
+Install the collections once. Roles that use a vaulted value (`smb` and `k3s-tools` on `mini-cloud`, `k3s-tools` on `dev-node-0`) need the vault password in `./vault_password` (gitignored). Everything else runs without it.
 
 ```bash
 ansible-galaxy collection install -r requirements.yml
@@ -75,9 +75,9 @@ ansible-playbook playbooks/provision.yml --list-tags
 
 ## 🎛️ Running playbooks (via `provision.sh`)
 
-`./scripts/provision.sh` is the first-run path. It installs Git and Ansible when missing (Homebrew, `dnf`, or `apt`), then runs one playbook for one inventory host.
+`./scripts/provision.sh` is the first-run path. It installs Git and Ansible when missing (Homebrew, `dnf`, or `apt`), and Homebrew itself on a Mac without it, then runs one playbook for one inventory host.
 
-It defaults to **local** and limits to the host whose inventory name matches `hostname -s`. `[local]` uses `ansible_connection=local` for every entry, so an unlimited local run would apply every workstation's config on this machine.
+It defaults to **local** and limits to the host whose inventory name matches `hostname -s` (a Mac with any other name runs as `macbook`). `[local]` uses `ansible_connection=local` for every entry, so an unlimited local run would apply every workstation's config on this machine.
 
 - `-n <host>`: inventory host to limit to
 - `-t <tag>`: run only tagged tasks
@@ -85,7 +85,7 @@ It defaults to **local** and limits to the host whose inventory name matches `ho
 - `-r`: remote mode (`playbooks/provision.yml`); `-n` is required
 - `-l`: local mode (the default)
 
-It also installs the collections in `requirements.yml`, and uses `./vault_password` when present (needed for `mini-cloud`, whose Samba password is vaulted). Without it, other hosts still run.
+It also installs the collections in `requirements.yml`. `./vault_password` is only needed by the roles that use a vaulted value (`smb`, `k3s-tools`).
 
 Examples:
 
